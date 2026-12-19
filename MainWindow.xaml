@@ -2072,7 +2072,11 @@
                                                            Foreground="{DynamicResource TextSecondaryBrush}"
                                                            Margin="0,0,0,3" />
                                                 <PasswordBox x:Name="SupabaseAnonKeyBox"
-                                                             Style="{StaticResource CleanPasswordBoxStyle}"
+                                                             Background="{DynamicResource InputBgBrush}"
+                                                             Foreground="{DynamicResource TextPrimaryBrush}"
+                                                             BorderBrush="{DynamicResource BorderBrushMain}"
+                                                             BorderThickness="1"
+                                                             Padding="9,6"
                                                              Margin="0,0,0,8" />
 
                                                 <StackPanel Orientation="Horizontal">
