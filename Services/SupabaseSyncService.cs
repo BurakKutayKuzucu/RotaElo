@@ -667,10 +667,10 @@ public sealed class SupabaseSyncService : IDisposable
                                 new { @event = "*", schema = "public", table = "tasks" }
                             }
                         },
-                        access_token = cfg.EffectiveBearer
+                        access_token = IsJwtToken(cfg.EffectiveBearer) ? cfg.EffectiveBearer : null
                     },
                     @ref = (msgRef++).ToString()
-                });
+                }, JsonOpts);
 
                 await SendTextAsync(ws, joinJson, ct);
                 backoff = MinReconnectDelay;
@@ -781,11 +781,22 @@ public sealed class SupabaseSyncService : IDisposable
         await ws.SendAsync(bytes, WebSocketMessageType.Text, endOfMessage: true, ct);
     }
 
+    private static bool IsJwtToken(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return false;
+        int dots = 0;
+        foreach (char c in value)
+            if (c == '.') dots++;
+        return dots == 2;
+    }
+
     private static HttpRequestMessage CreateRestRequest(HttpMethod method, string url, SupabaseConfig cfg)
     {
         var req = new HttpRequestMessage(method, url);
         req.Headers.Add("apikey", cfg.AnonKey.Trim());
-        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", cfg.EffectiveBearer);
+        // New Supabase sb_publishable_* keys are opaque (not JWTs); sending them as Bearer triggers 401 Invalid JWT.
+        if (IsJwtToken(cfg.EffectiveBearer))
+            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", cfg.EffectiveBearer);
         req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
         return req;
     }
