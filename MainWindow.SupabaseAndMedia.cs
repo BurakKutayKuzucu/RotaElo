@@ -443,4 +443,19 @@ public partial class MainWindow
         SupabaseFeedbackText.Foreground = ResBrush("TextSecondaryBrush");
         await PullInitialSupabaseAsync(pushLocalAfterPull: true);
     }
+
+    private async void OpenSupabaseSetupWizard_Click(object sender, RoutedEventArgs e)
+    {
+        var wizard = new SupabaseSetupWizardWindow(_data, _secretStore, _storage, _supabaseSync, _today)
+        {
+            Owner = this
+        };
+        bool? result = wizard.ShowDialog();
+        PopulateSupabaseSettingsUi();
+
+        if (result == true || wizard.ConnectionSucceeded)
+        {
+            await PullInitialSupabaseAsync(pushLocalAfterPull: true);
+        }
+    }
 }

@@ -1,0 +1,232 @@
+<Window x:Class="RotaElo.SupabaseSetupWizardWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="RotaElo · Supabase, iPhone PWA &amp; ESP-32S Kurulum Sihirbazı"
+        Width="600" Height="590"
+        WindowStartupLocation="CenterOwner"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        ResizeMode="NoResize"
+        KeyDown="Window_KeyDown">
+
+    <Border Margin="8"
+            Background="{DynamicResource PanelBgBrush}"
+            BorderBrush="{DynamicResource BorderBrushMain}"
+            BorderThickness="1"
+            CornerRadius="16"
+            ClipToBounds="True">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <!-- Pure-Black Draggable Header -->
+            <Border Grid.Row="0"
+                    Background="#000000"
+                    BorderBrush="#1E2024"
+                    BorderThickness="0,0,0,1"
+                    Padding="18,12"
+                    MouseLeftButtonDown="Header_MouseLeftButtonDown">
+                <Grid>
+                    <StackPanel>
+                        <TextBlock Text="Supabase, iPhone PWA &amp; ESP-32S Kurulum Sihirbazı"
+                                   FontSize="15" FontWeight="SemiBold" Foreground="#F2F3F5" />
+                        <TextBlock x:Name="StepSubtitleText"
+                                   Text="Adım 1 / 4 · Supabase Projesi &amp; SQL Şeması"
+                                   FontSize="11.2" Foreground="{DynamicResource AccentTextBrush}" Margin="0,2,0,0" />
+                    </StackPanel>
+                    <Button Style="{StaticResource TitleBarActionButtonStyle}"
+                            Content="✕" Width="30" Padding="0"
+                            HorizontalAlignment="Right" VerticalAlignment="Center"
+                            ToolTip="Kapat" Click="CloseButton_Click" />
+                </Grid>
+            </Border>
+
+            <!-- 4-Step Progress Bar -->
+            <UniformGrid Grid.Row="1" Columns="4" Margin="20,14,20,6">
+                <Border x:Name="StepBar1" Height="4" CornerRadius="2" Background="{DynamicResource AccentBrush}" Margin="0,0,4,0" />
+                <Border x:Name="StepBar2" Height="4" CornerRadius="2" Background="{DynamicResource TrackBgBrush}" Margin="2,0,2,0" />
+                <Border x:Name="StepBar3" Height="4" CornerRadius="2" Background="{DynamicResource TrackBgBrush}" Margin="2,0,2,0" />
+                <Border x:Name="StepBar4" Height="4" CornerRadius="2" Background="{DynamicResource TrackBgBrush}" Margin="4,0,0,0" />
+            </UniformGrid>
+
+            <!-- Step Content Area -->
+            <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="20,10,20,10">
+                <StackPanel Margin="0,0,4,0">
+
+                    <!-- STEP 1: SUPABASE PROJECT & SQL SCHEMA -->
+                    <StackPanel x:Name="Step1Panel">
+                        <TextBlock Text="1. Supabase Projesi Aç ve SQL Şemasını Çalıştır"
+                                   FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8" />
+                        <TextBlock Text="RotaElo, PC ↔ iPhone PWA senkronizasyonu için kendi ücretsiz Supabase projeni tek gerçek kaynak (Single Source of Truth) olarak kullanır. Hiçbir veri üçüncü parti bir sunucuya gitmez."
+                                   FontSize="11.8" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,12" />
+
+                        <Border Background="{DynamicResource SubtleSurfaceBrush}"
+                                BorderBrush="{DynamicResource BorderBrushSoft}" BorderThickness="1"
+                                CornerRadius="10" Padding="12" Margin="0,0,0,12">
+                            <StackPanel>
+                                <TextBlock Text="Yapılacaklar (1 dk):" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,5" />
+                                <TextBlock Text="1) Supabase Dashboard'a GitHub hesabınla girip ücretsiz bir proje oluştur (ör. RotaElo · EU Region)." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,4" />
+                                <TextBlock Text="2) Sol menüden SQL Editor → 'Create a new snippet' aç." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,4" />
+                                <TextBlock Text="3) Aşağıdaki 'SQL Şemasını Kopyala' butonuna bas, editöre yapıştır ve Run'a bas ('Success. No rows returned' görmelisin)." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Border>
+
+                        <WrapPanel Margin="0,0,0,8">
+                            <Button Style="{StaticResource PrimaryButtonStyle}"
+                                    Content="SQL Şemasını Kopyala"
+                                    Padding="13,7" Margin="0,0,8,6"
+                                    Click="CopySqlSchema_Click" />
+                            <Button Style="{StaticResource GhostButtonStyle}"
+                                    Content="Supabase Dashboard'u Aç ↗"
+                                    Foreground="{DynamicResource AccentTextBrush}"
+                                    Margin="0,0,0,6" Click="OpenSupabaseDashboard_Click" />
+                        </WrapPanel>
+
+                        <TextBlock x:Name="Step1FeedbackText" FontSize="11.2" TextWrapping="Wrap"
+                                   Foreground="{DynamicResource SuccessTextBrush}" />
+                    </StackPanel>
+
+                    <!-- STEP 2: URL & PUBLISHABLE / ANON KEY -->
+                    <StackPanel x:Name="Step2Panel" Visibility="Collapsed">
+                        <TextBlock Text="2. Project URL ve Publishable / Anon Key Gir"
+                                   FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8" />
+                        <TextBlock Text="Supabase projesinde sol alttaki Project Settings (⚙) → Data API / API Keys sayfasından Project URL (https://xxxx.supabase.co) ve Publishable (veya Legacy anon public) anahtarını kopyala."
+                                   FontSize="11.8" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,10" />
+
+                        <Border Background="{DynamicResource StreakSoftBgBrush}"
+                                BorderBrush="{DynamicResource StreakSoftBorderBrush}" BorderThickness="1"
+                                CornerRadius="10" Padding="10,8" Margin="0,0,0,12">
+                            <TextBlock Text="GÜVENLİK KURALI: Sakın 'sb_secret_...' veya 'service_role' anahtarını kullanma! Yalnızca 'sb_publishable_...' / 'anon public' anahtarını gir. Bilgiler Windows DPAPI (secrets.dpapi) ile şifrelenir, data.json veya Git reposuna yazılmaz."
+                                       FontSize="11" Foreground="{DynamicResource StreakTextBrush}" TextWrapping="Wrap" />
+                        </Border>
+
+                        <WrapPanel Margin="0,0,0,10">
+                            <Button Style="{StaticResource GhostButtonStyle}"
+                                    Content=".env Dosyasından Doldur"
+                                    Foreground="{DynamicResource AccentTextBrush}"
+                                    Margin="0,0,8,4" Click="ImportDotEnv_Click" />
+                            <Button Style="{StaticResource GhostButtonStyle}"
+                                    Content="Vercel İçin .env Kopyala"
+                                    Foreground="{DynamicResource TextSecondaryBrush}"
+                                    Margin="0,0,0,4" Click="CopyEnvForVercel_Click" />
+                        </WrapPanel>
+
+                        <TextBlock Text="SUPABASE_URL" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" />
+                        <TextBox x:Name="WizardSupabaseUrlBox"
+                                 Style="{StaticResource CleanTextBoxStyle}"
+                                 Tag="https://xxxx.supabase.co"
+                                 FontSize="11.5" Margin="0,0,0,10" />
+
+                        <TextBlock Text="SUPABASE_ANON_KEY (Publishable veya Legacy Anon · DPAPI şifreli)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" />
+                        <PasswordBox x:Name="WizardSupabaseKeyBox"
+                                     Background="{DynamicResource InputBgBrush}"
+                                     Foreground="{DynamicResource TextPrimaryBrush}"
+                                     BorderBrush="{DynamicResource BorderBrushMain}"
+                                     BorderThickness="1" Padding="9,6" Margin="0,0,0,8" />
+
+                        <TextBlock x:Name="Step2FeedbackText" FontSize="11.2" TextWrapping="Wrap"
+                                   Foreground="{DynamicResource TextSecondaryBrush}" />
+                    </StackPanel>
+
+                    <!-- STEP 3: LIVE CONNECTION & REALTIME VERIFICATION -->
+                    <StackPanel x:Name="Step3Panel" Visibility="Collapsed">
+                        <TextBlock Text="3. Canlı Bağlantıyı Test Et ve Realtime'ı Başlat"
+                                   FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8" />
+                        <TextBlock Text="Aşağıdaki butona bastığında anahtarların Windows DPAPI ile şifrelenerek kaydedilir, Supabase REST üzerinden app_state &amp; tasks tabloları doğrulanır ve WebSocket Realtime akışı başlatılır."
+                                   FontSize="11.8" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,14" />
+
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+                            <Button x:Name="TestSupabaseBtn"
+                                    Style="{StaticResource PrimaryButtonStyle}"
+                                    Content="Bağlantıyı Test Et &amp; Kaydet"
+                                    Padding="16,8" FontSize="12.5"
+                                    Click="TestSupabase_Click" />
+                        </StackPanel>
+
+                        <Border x:Name="Step3StatusBox"
+                                Background="{DynamicResource SubtleSurfaceBrush}"
+                                BorderBrush="{DynamicResource BorderBrushSoft}"
+                                BorderThickness="1" CornerRadius="10" Padding="12"
+                                Visibility="Collapsed">
+                            <TextBlock x:Name="Step3StatusText" FontSize="11.8" TextWrapping="Wrap"
+                                       Foreground="{DynamicResource TextPrimaryBrush}" />
+                        </Border>
+                    </StackPanel>
+
+                    <!-- STEP 4: IPHONE PWA (VERCEL) & ESP-32S HARDWARE -->
+                    <StackPanel x:Name="Step4Panel" Visibility="Collapsed">
+                        <TextBlock Text="4. iPhone PWA (Vercel) &amp; ESP-32S USB Köprüsü"
+                                   FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8" />
+                        <TextBlock Text="PC tarafı hazır! Şimdi iPhone'dan anlık kontrol ve masaüstü ESP-32S ekranı için son iki adımı tamamlayabilirsin:"
+                                   FontSize="11.8" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,12" />
+
+                        <Border Background="{DynamicResource SubtleSurfaceBrush}"
+                                BorderBrush="{DynamicResource BorderBrushSoft}" BorderThickness="1"
+                                CornerRadius="10" Padding="12" Margin="0,0,0,10">
+                            <StackPanel>
+                                <TextBlock Text="iPhone PWA (Vercel — Ücretsiz Hobby Plan):" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,5" />
+                                <TextBlock Text="1) Vercel'de repoyu Import et ve Root Directory olarak mutlaka 'web_pwa' klasörünü seç." FontSize="11.4" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,4" />
+                                <TextBlock Text="2) Environment Variables kısmına SUPABASE_URL ve SUPABASE_ANON_KEY ekle (Adım 2'deki 'Vercel İçin .env Kopyala' butonunu kullanabilirsin) → Deploy." FontSize="11.4" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,4" />
+                                <TextBlock Text="3) Çıkan .vercel.app adresini iPhone Safari'de aç → Paylaş → Ana Ekrana Ekle." FontSize="11.4" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border Background="{DynamicResource SubtleSurfaceBrush}"
+                                BorderBrush="{DynamicResource BorderBrushSoft}" BorderThickness="1"
+                                CornerRadius="10" Padding="12" Margin="0,0,0,12">
+                            <StackPanel>
+                                <TextBlock Text="ESP-32S Dijital Kimlik &amp; Apple Music (Yerel USB):" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,5" />
+                                <TextBlock Text="• Ayarlar → Genel → Dijital Kimlik (USB) kartından ESP-32S COM portunu seçip akışı etkinleştir (115200 baud, DTR/RTS kapalı)." FontSize="11.4" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,3" />
+                                <TextBlock Text="• Windows Apple Music (GSMTC) yalnızca yerel USB köprüsüne iletilir; buluta/Supabase'e asla gönderilmez." FontSize="11.4" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Border>
+
+                        <WrapPanel>
+                            <Button Style="{StaticResource PrimaryButtonStyle}"
+                                    Content="Vercel Deploy Sayfasını Aç ↗"
+                                    Padding="13,7" Margin="0,0,8,4"
+                                    Click="OpenVercelNew_Click" />
+                            <Button Style="{StaticResource GhostButtonStyle}"
+                                    Content="Vercel İçin .env Kopyala"
+                                    Foreground="{DynamicResource AccentTextBrush}"
+                                    Margin="0,0,0,4" Click="CopyEnvForVercel_Click" />
+                        </WrapPanel>
+
+                        <TextBlock x:Name="Step4FeedbackText" FontSize="11.2" TextWrapping="Wrap"
+                                   Foreground="{DynamicResource SuccessTextBrush}" Margin="0,6,0,0" />
+                    </StackPanel>
+
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- Footer Navigation -->
+            <Border Grid.Row="3"
+                    Background="{DynamicResource SubtleSurfaceBrush}"
+                    BorderBrush="{DynamicResource BorderBrushSoft}"
+                    BorderThickness="0,1,0,0"
+                    Padding="18,12">
+                <Grid>
+                    <Button x:Name="BackBtn"
+                            Style="{StaticResource GhostButtonStyle}"
+                            Content="‹ Geri"
+                            HorizontalAlignment="Left"
+                            Visibility="Collapsed"
+                            Click="BackBtn_Click" />
+
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                        <Button x:Name="NextBtn"
+                                Style="{StaticResource PrimaryButtonStyle}"
+                                Content="İleri ›"
+                                Padding="16,6"
+                                Click="NextBtn_Click" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </Grid>
+    </Border>
+</Window>

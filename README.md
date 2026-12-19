@@ -93,10 +93,10 @@ dotnet build RotaElo.csproj -c Release
 dotnet build Installer/RotaEloSetup.csproj -c Release
 ```
 
-#### 2. Optional Supabase + iPhone PWA Setup
-1. Create a Supabase project and run [`docs/supabase_schema.sql`](docs/supabase_schema.sql) in the SQL Editor.
-2. Enter your `SUPABASE_URL` and `SUPABASE_ANON_KEY` inside **Settings → Supabase & iPhone PWA** (encrypted via Windows DPAPI, or placed in `%AppData%\RotaElo\.env`).
-3. Deploy the `web_pwa/` directory to **Vercel** (set **Root Directory** = `web_pwa` and add `SUPABASE_URL` / `SUPABASE_ANON_KEY` environment variables), then open on iPhone Safari → **Share → Add to Home Screen**.
+#### 2. Optional Supabase + iPhone PWA Setup (Guided 4-Step Wizard)
+1. Open **Settings → General → Supabase & iPhone PWA → Setup Wizard (`Kurulum Sihirbazı`)**.
+2. Follow the built-in 4-step wizard: one-click copy [`docs/supabase_schema.sql`](docs/supabase_schema.sql) → paste `SUPABASE_URL` & `sb_publishable_*` / `anon` key (encrypted via Windows DPAPI, with automatic `sb_secret_*` leak protection) → live REST/Realtime verification → one-click `.env` copy for **Vercel** (`Root Directory = web_pwa`).
+3. Open your Vercel URL on iPhone Safari → **Share → Add to Home Screen** for fullscreen native-like bidirectional sync.
 
 ### License
 
@@ -155,10 +155,10 @@ dotnet build RotaElo.csproj -c Release
 dotnet build Installer/RotaEloSetup.csproj -c Release
 ```
 
-#### 2. Opsiyonel Supabase + iPhone PWA Kurulumu
-1. Supabase'te proje oluşturup [`docs/supabase_schema.sql`](docs/supabase_schema.sql) dosyasını SQL Editor'de çalıştır.
-2. Masaüstü uygulamada **Ayarlar → Supabase & iPhone PWA** bölümüne `SUPABASE_URL` ve `SUPABASE_ANON_KEY` değerlerini gir (Windows DPAPI ile şifrelenir veya `%AppData%\RotaElo\.env` dosyasından okunur).
-3. **Vercel**'de `web_pwa` klasörünü **Root Directory** seçerek deploy et, ardından iPhone Safari'de açıp **Paylaş → Ana Ekrana Ekle** ile kullan.
+#### 2. Opsiyonel Supabase + iPhone PWA Kurulumu (4 Adımlı Rehberli Sihirbaz)
+1. Masaüstü uygulamada **Ayarlar → Genel → Supabase & iPhone PWA → `Kurulum Sihirbazı`** butonunu aç.
+2. 4 adımlı sihirbazı takip et: tek tıkla [`docs/supabase_schema.sql`](docs/supabase_schema.sql) kopyala → `SUPABASE_URL` ve `sb_publishable_*` / `anon` anahtarını gir (Windows DPAPI ile şifrelenir; yanlışlıkla `sb_secret_*` girilirse otomatik engeller) → canlı REST/Realtime testi yap → Vercel için `.env` kopyalayıp `web_pwa` dizinini deploy et.
+3. Çıkan linki iPhone Safari'de aç → **Paylaş → Ana Ekrana Ekle** ile PC ↔ iPhone ↔ ESP-32S hattını anlık kullan.
 
 ### Lisans
 

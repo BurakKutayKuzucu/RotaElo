@@ -2079,18 +2079,26 @@
                                                              Padding="9,6"
                                                              Margin="0,0,0,8" />
 
-                                                <StackPanel Orientation="Horizontal">
+                                                <WrapPanel>
                                                     <Button Style="{StaticResource PrimaryButtonStyle}"
-                                                            Content="Kaydet &amp; Bağlan"
+                                                            Content="Kurulum Sihirbazı"
                                                             FontSize="11" Padding="10,4.5"
-                                                            Margin="0,0,6,0"
+                                                            Margin="0,0,6,4"
+                                                            ToolTip="4 adımda Supabase + iPhone PWA (Vercel) + ESP-32S rehberli kurulum"
+                                                            Click="OpenSupabaseSetupWizard_Click" />
+                                                    <Button Style="{StaticResource GhostButtonStyle}"
+                                                            Content="Kaydet &amp; Bağlan"
+                                                            FontSize="11" Padding="9,4.5"
+                                                            Margin="0,0,6,4"
+                                                            Foreground="{DynamicResource AccentTextBrush}"
                                                             Click="SupabaseSaveAndConnect_Click" />
                                                     <Button Style="{StaticResource GhostButtonStyle}"
                                                             Content="Şimdi Çek"
                                                             FontSize="11" Padding="9,4.5"
-                                                            Foreground="{DynamicResource AccentTextBrush}"
+                                                            Margin="0,0,0,4"
+                                                            Foreground="{DynamicResource TextSecondaryBrush}"
                                                             Click="SupabasePullNow_Click" />
-                                                </StackPanel>
+                                                </WrapPanel>
 
                                                 <TextBlock x:Name="SupabaseFeedbackText"
                                                            Text="Anahtarlar Windows DPAPI ile korunur; .env dosyasından da okunabilir."
