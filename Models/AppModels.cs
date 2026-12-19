@@ -1,4 +1,4 @@
-namespace QuestDay.Models;
+namespace RotaElo.Models;
 
 public enum TaskPriority
 {
@@ -19,6 +19,27 @@ public enum CheckStatus
     Pending = 0,
     Done = 1,
     NotDone = 2
+}
+
+public enum AttendanceStatus
+{
+    Pending = 0,
+    Attended = 1,
+    Missed = 2
+}
+
+public enum AddictionTrackerType
+{
+    Counter = 0,
+    CleanStreak = 1,
+    Duration = 2
+}
+
+public enum AddictionDayStatus
+{
+    Pending = 0,
+    Clean = 1,
+    Broken = 2
 }
 
 public enum MailSourceType
@@ -43,6 +64,10 @@ public enum HabitRecurrenceType
 
 public class ScheduledTask
 {
+    private int _targetCount = 1;
+    private int _completedCount;
+    private bool _hasExplicitCompletedCount;
+
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
     public string DateKey { get; set; } = DateOnly.FromDateTime(DateTime.Today).ToString("yyyy-MM-dd");
     public string Title { get; set; } = string.Empty;
@@ -50,11 +75,60 @@ public class ScheduledTask
     public string ColorHex { get; set; } = string.Empty;
     public TaskPriority Priority { get; set; } = TaskPriority.Medium;
     public int Points { get; set; } = 50;
-    public bool IsCompleted { get; set; }
+
+    /// <summary>
+    /// Daily target repetitions (default 1, range 1..20). Backward-compatible with legacy data.json.
+    /// </summary>
+    public int TargetCount
+    {
+        get => _targetCount;
+        set
+        {
+            _targetCount = Math.Clamp(value, 1, 20);
+            if (_completedCount > _targetCount)
+                _completedCount = _targetCount;
+        }
+    }
+
+    /// <summary>
+    /// Number of completed steps for this task (0..TargetCount).
+    /// </summary>
+    public int CompletedCount
+    {
+        get => _completedCount;
+        set
+        {
+            _hasExplicitCompletedCount = true;
+            _completedCount = Math.Clamp(value, 0, Math.Max(1, _targetCount));
+        }
+    }
+
+    /// <summary>
+    /// True when CompletedCount >= TargetCount. Preserves backward-compatible JSON deserialization
+    /// for legacy entries that only stored IsCompleted = true/false.
+    /// </summary>
+    public bool IsCompleted
+    {
+        get => _completedCount >= Math.Max(1, _targetCount);
+        set
+        {
+            if (value)
+            {
+                _completedCount = Math.Max(1, _targetCount);
+            }
+            else if (!_hasExplicitCompletedCount || _completedCount >= Math.Max(1, _targetCount))
+            {
+                _completedCount = 0;
+            }
+        }
+    }
+
     public EntryKind Kind { get; set; } = EntryKind.Task;
     public bool IsOptionalBonus { get; set; }
     public string Source { get; set; } = "Manual"; // "Manual" | "OutlookAI"
     public string? ExternalMessageId { get; set; }
+    public string? GoogleEventId { get; set; }
+    public string? GoogleTaskId { get; set; }
     public string? Summary { get; set; }
     public string? StartTime { get; set; }    // "HH:mm"
     public string? EndTime { get; set; }      // "HH:mm"
@@ -66,12 +140,49 @@ public class ScheduledTask
 
 public class DailyHabit
 {
+    private int _targetCount = 1;
+    private int _completedCount;
+
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
     public string Title { get; set; } = string.Empty;
     public TaskPriority Priority { get; set; } = TaskPriority.Medium;
     public int Points { get; set; } = 40;
     public string CreatedDateKey { get; set; } = DateOnly.FromDateTime(DateTime.Today).ToString("yyyy-MM-dd");
     public bool IsArchived { get; set; }
+
+    /// <summary>
+    /// Daily target repetitions (default 1, range 1..20). Backward-compatible with legacy data.json.
+    /// </summary>
+    public int TargetCount
+    {
+        get => _targetCount;
+        set
+        {
+            _targetCount = Math.Clamp(value, 1, 20);
+            if (_completedCount > _targetCount)
+                _completedCount = _targetCount;
+        }
+    }
+
+    /// <summary>
+    /// Today's completed step count (0..TargetCount). Automatically resets to 0 on a new day.
+    /// </summary>
+    public int CompletedCount
+    {
+        get => _completedCount;
+        set => _completedCount = Math.Clamp(value, 0, Math.Max(1, _targetCount));
+    }
+
+    /// <summary>
+    /// Tracks which date CompletedCount belongs to, enabling automatic midnight/daily reset.
+    /// </summary>
+    public string? LastCompletedDateKey { get; set; }
+
+    /// <summary>
+    /// True when today's CompletedCount >= TargetCount.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool IsCompleted => _completedCount >= Math.Max(1, _targetCount);
 
     // Flexible recurrence fields (backward-compatible defaults -> Daily)
     public HabitRecurrenceType RecurrenceType { get; set; } = HabitRecurrenceType.Daily;
@@ -212,7 +323,193 @@ public class UserSettings
     public string StatusNote { get; set; } = string.Empty;
     public string CustomAvatarPath { get; set; } = string.Empty;
     public bool HasDismissedSetupWizard { get; set; } = false;
+    public double? CalendarPanelWidth { get; set; }
+
+    // ESP-32S USB Digital ID Card Bridge settings (backward-compatible)
+    public bool DigitalIdEnabled { get; set; } = false;
+    public string DigitalIdComPort { get; set; } = string.Empty;
+    public string DigitalIdIdleGifId { get; set; } = "gengar";
+
+    // Supabase Realtime & iPhone PWA bidirectional sync toggle (URL/Key stay in DPAPI or .env, never in data.json)
+    public bool SupabaseSyncEnabled { get; set; } = true;
 }
+
+public class CourseSession
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString("N");
+    public string CourseCode { get; set; } = string.Empty;
+    public string Room { get; set; } = string.Empty;
+    public DayOfWeek DayOfWeek { get; set; } = DayOfWeek.Monday;
+    public string StartTime { get; set; } = "09:00"; // "HH:mm"
+    public string EndTime { get; set; } = "10:00";   // "HH:mm"
+    public string ColorHex { get; set; } = "#8B5CF6";
+    public int XpReward { get; set; } = 25;
+    public bool IsBiWeekly { get; set; } = false;
+    public DateTime? BiWeeklyAnchorDate { get; set; }
+
+    public bool IsActiveInWeek(DateOnly weekDate)
+    {
+        if (!IsBiWeekly || BiWeeklyAnchorDate == null)
+            return true;
+
+        DateOnly anchorMonday = GetMonday(DateOnly.FromDateTime(BiWeeklyAnchorDate.Value));
+        DateOnly targetMonday = GetMonday(weekDate);
+        int weeksDiff = (targetMonday.DayNumber - anchorMonday.DayNumber) / 7;
+        return Math.Abs(weeksDiff) % 2 == 0;
+    }
+
+    private static DateOnly GetMonday(DateOnly d)
+    {
+        int offset = ((int)d.DayOfWeek + 6) % 7;
+        return d.AddDays(-offset);
+    }
+}
+
+public class AttendanceRecord
+{
+    public string DateKey { get; set; } = DateOnly.FromDateTime(DateTime.Today).ToString("yyyy-MM-dd");
+    public string SessionId { get; set; } = string.Empty;
+    public AttendanceStatus Status { get; set; } = AttendanceStatus.Pending;
+    public int XpAwarded { get; set; }
+}
+
+public class PomodoroSettings
+{
+    public int FocusMinutes { get; set; } = 45;
+    public int BreakMinutes { get; set; } = 15;
+    public int XpReward { get; set; } = 25;
+    public string SoundPath { get; set; } = string.Empty;
+    public bool IsMuted { get; set; } = false;
+}
+
+public class PomodoroSessionRecord
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString("N");
+    public string DateKey { get; set; } = DateOnly.FromDateTime(DateTime.Today).ToString("yyyy-MM-dd");
+    public string Label { get; set; } = string.Empty;
+    public int FocusMinutes { get; set; } = 45;
+    public int XpAwarded { get; set; } = 25;
+    public DateTime CompletedAt { get; set; } = DateTime.Now;
+}
+
+public class PomodoroHistoryEntry
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString("N");
+    public DateTime CompletedAt { get; set; } = DateTime.Now;
+    public int DurationMinutes { get; set; } = 45;
+    public int EloEarned { get; set; } = 25;
+    public string? Label { get; set; }
+}
+
+public class AddictionItem
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString("N");
+    public string Name { get; set; } = string.Empty;
+    public AddictionTrackerType TrackerType { get; set; } = AddictionTrackerType.Counter;
+    public string UnitName { get; set; } = "Adet";
+    public int UnitsPerPack { get; set; } = 1;
+    public decimal UnitPriceTl { get; set; } = 0m;
+    public int DailyLimit { get; set; } = 0;
+    public int CleanEloReward { get; set; } = 15;
+    public int PenaltyElo { get; set; } = 20;
+    public string ColorHex { get; set; } = "#8B5CF6";
+    public bool IsArchived { get; set; } = false;
+    public string BuiltInKey { get; set; } = string.Empty;
+
+    public decimal PackPriceTl => Math.Max(1, UnitsPerPack) * Math.Max(0m, UnitPriceTl);
+}
+
+public class AddictionDailyLog
+{
+    public string DateKey { get; set; } = DateOnly.FromDateTime(DateTime.Today).ToString("yyyy-MM-dd");
+    public string ItemId { get; set; } = string.Empty;
+    public int Value { get; set; } = 0;
+    public AddictionDayStatus Status { get; set; } = AddictionDayStatus.Pending;
+    public int EloDeltaApplied { get; set; } = 0;
+}
+
+public record WeeklyAddictionSummary(
+    DateOnly WeekMonday,
+    DateOnly WeekSunday,
+    int SmokingTotalUnits,
+    double SmokingTotalPacks,
+    decimal SmokingTotalCostTl,
+    decimal SmokingPackPriceTl,
+    int AlcoholTotalUnits,
+    decimal AlcoholTotalCostTl,
+    int AlcoholCleanStreak,
+    int AverageDailyScreenMinutes,
+    int ScreenDailyLimitMinutes,
+    int SelfControlCurrentStreak,
+    int SelfControlBestStreak
+);
+
+public record AddictionMatrixCell(
+    DateOnly Date,
+    string ShortDayName,
+    AddictionDayStatus Status,
+    int Value,
+    bool HasRecord,
+    string ShortText,
+    string TooltipText,
+    int EloDeltaApplied
+);
+
+public record AddictionMatrixRow(
+    string ItemId,
+    string Name,
+    AddictionTrackerType TrackerType,
+    string ColorHex,
+    List<AddictionMatrixCell> Days
+);
+
+public record AddictionPeriodSummary(
+    bool IsMonth,
+    DateOnly PeriodStart,
+    DateOnly PeriodEnd,
+    int PeriodDayCount,
+    int SmokingTotalUnits,
+    double SmokingTotalPacks,
+    decimal SmokingTotalCostTl,
+    decimal SmokingPackPriceTl,
+    int SmokingCleanDays,
+    int AlcoholTotalUnits,
+    decimal AlcoholTotalCostTl,
+    int AlcoholCleanStreak,
+    int SelfControlTotalCount,
+    int SelfControlCleanDays,
+    int SelfControlCurrentStreak,
+    int SelfControlBestStreak,
+    int AverageDailyScreenMinutes,
+    int TotalScreenMinutes,
+    int ScreenDailyLimitMinutes,
+    int ScreenUnderLimitDays,
+    decimal TotalPeriodSpendTl,
+    int TotalPeriodNetElo,
+    List<AddictionMatrixRow> WeeklyMatrixRows
+);
+
+public record DailyPomodoroStat(
+    DateOnly Date,
+    string ShortDayName,
+    int SessionCount,
+    int TotalMinutes,
+    int EloEarned
+);
+
+public record WeeklyPomodoroStats(
+    DateOnly WeekMonday,
+    DateOnly WeekSunday,
+    string IsoWeekKey,
+    int GoalSessions,
+    int CompletedSessions,
+    int TotalMinutes,
+    int SessionElo,
+    int BonusElo,
+    int TotalElo,
+    bool WeeklyBonusAwarded,
+    List<DailyPomodoroStat> DailyStats
+);
 
 public class AppData
 {
@@ -220,9 +517,19 @@ public class AppData
     public List<DailyHabit> Habits { get; set; } = [];
 
     /// <summary>
-    /// Maps DateKey ("yyyy-MM-dd") -> (HabitId -> EarnedPoints snapshot) for habits marked 'Yaptım'.
+    /// Maps DateKey ("yyyy-MM-dd") -> (HabitId -> EarnedPoints snapshot) for habits with at least 1 completed step.
     /// </summary>
     public Dictionary<string, Dictionary<string, int>> HabitCompletionsByDate { get; set; } = [];
+
+    /// <summary>
+    /// Maps DateKey ("yyyy-MM-dd") -> (HabitId -> CompletedCount) for multi-step daily habits (backward-compatible).
+    /// </summary>
+    public Dictionary<string, Dictionary<string, int>> HabitCountsByDate { get; set; } = [];
+
+    /// <summary>
+    /// Maps DateKey ("yyyy-MM-dd") -> Set of HabitIds completed as optional Bonus on an off/rest day.
+    /// </summary>
+    public Dictionary<string, HashSet<string>> HabitBonusByDate { get; set; } = [];
 
     /// <summary>
     /// Maps DateKey ("yyyy-MM-dd") -> Set of HabitIds explicitly marked 'Yapmadım'.
@@ -240,7 +547,79 @@ public class AppData
     public List<PendingMailItem> PendingMailItems { get; set; } = [];
 
     public MailAutomationSettings MailSettings { get; set; } = new();
+    public GoogleSyncSettings GoogleSettings { get; set; } = new();
+    public Dictionary<string, Dictionary<string, string>> HabitGoogleTaskIdsByDate { get; set; } = [];
+    public List<CourseSession> CourseSessions { get; set; } = [];
+    public List<AttendanceRecord> AttendanceRecords { get; set; } = [];
+    public bool TimetableSeeded { get; set; } = false;
+    public PomodoroSettings PomodoroSettings { get; set; } = new();
+    public List<PomodoroSessionRecord> PomodoroSessions { get; set; } = [];
+    public List<PomodoroHistoryEntry> PomodoroHistory { get; set; } = [];
+    public int WeeklyPomodoroGoalSessions { get; set; } = 10;
+    public List<string> AwardedWeeklyPomodoroBonusWeeks { get; set; } = [];
+
+    // Addictions & Limits Module (backward-compatible)
+    public List<AddictionItem> AddictionItems { get; set; } = [];
+    public List<AddictionDailyLog> AddictionLogs { get; set; } = [];
+    public bool AddictionsSeeded { get; set; } = false;
+
+    // FACEIT Elo System (Level 1-10, backward-compatible with legacy TotalXp migration)
+    public int? CurrentElo { get; set; }
+    public int PeakElo { get; set; } = 1000;
+    public int LegacySeason0Xp { get; set; } = 0;
+    public string? LastEloPenaltyCheckDate { get; set; }
+    public List<EloHistoryEntry> EloHistory { get; set; } = [];
+    public Dictionary<string, string> DailyMatchResults { get; set; } = [];
+
     public UserSettings Settings { get; set; } = new();
+}
+
+public class EloHistoryEntry
+{
+    public DateTime Date { get; set; } = DateTime.Now;
+    public string DateKey { get; set; } = DateOnly.FromDateTime(DateTime.Today).ToString("yyyy-MM-dd");
+    public int Delta { get; set; }
+    public int NewElo { get; set; }
+    public string Reason { get; set; } = string.Empty;
+}
+
+public record EloLevelInfo(
+    int Level,
+    int Elo,
+    int MinElo,
+    int? NextLevelElo,
+    int EloToNextLevel,
+    double ProgressPercent,
+    string ColorHex,
+    string RankTitle
+);
+
+public record DailyFormEntry(
+    DateOnly Date,
+    string Result // "W", "L", or "-"
+);
+
+public class GoogleSyncLogEntry
+{
+    public DateTime Timestamp { get; set; } = DateTime.Now;
+    public string Direction { get; set; } = "PC → Google"; // "Telefon → PC" | "PC → Google"
+    public string Title { get; set; } = string.Empty;
+    public int XpAwarded { get; set; }
+    public string Detail { get; set; } = string.Empty;
+}
+
+public class GoogleSyncSettings
+{
+    public bool IsConnected { get; set; } = false;
+    public string ConnectedAccountEmail { get; set; } = string.Empty;
+    public string CalendarId { get; set; } = string.Empty;
+    public string CalendarName { get; set; } = "RotaElo";
+    public string TaskListId { get; set; } = string.Empty;
+    public string TaskListName { get; set; } = "RotaElo";
+    public bool AutoSyncEnabled { get; set; } = true;
+    public DateTime? LastSyncAt { get; set; }
+    public HashSet<string> AwardedPhoneTaskIds { get; set; } = [];
+    public List<GoogleSyncLogEntry> RecentSyncHistory { get; set; } = [];
 }
 
 public record RawEmailMessage(

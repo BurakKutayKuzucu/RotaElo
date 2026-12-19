@@ -1,0 +1,19 @@
+{
+  "name": "RotaElo",
+  "short_name": "RotaElo",
+  "description": "Pomodoro, günlük özel görevler, FACEIT ELO ve ESP-32S canlı senkron",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#161618",
+  "theme_color": "#161618",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

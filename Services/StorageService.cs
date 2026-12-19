@@ -1,11 +1,11 @@
 using System.IO;
 using System.Text.Json;
-using QuestDay.Models;
+using RotaElo.Models;
 
-namespace QuestDay.Services;
+namespace RotaElo.Services;
 
 /// <summary>
-/// Atomic JSON storage in %AppData%\QuestDay (independent of process WorkingDirectory).
+/// Atomic JSON storage in %AppData%\RotaElo (independent of process WorkingDirectory).
 /// Includes transient lock retry, rolling last-good backup, automatic corruption recovery,
 /// and 7-day daily backup snapshots to prevent any data loss.
 /// </summary>
@@ -35,7 +35,7 @@ public class StorageService
     {
         DataDirectory = customDirectory ?? Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-            "QuestDay"
+            "RotaElo"
         );
         DataFilePath = Path.Combine(DataDirectory, "data.json");
         LastGoodFilePath = Path.Combine(DataDirectory, "data.json.lastgood");
@@ -170,7 +170,7 @@ public class StorageService
     }
 
     /// <summary>
-    /// Safely validates and restores an exported QuestDay JSON backup.
+    /// Safely validates and restores an exported RotaElo JSON backup.
     /// Rejects invalid/corrupt files without touching current data, and saves a pre-import snapshot first.
     /// </summary>
     public AppData ImportBackupFrom(string sourcePath)
@@ -196,7 +196,7 @@ public class StorageService
                 doc.RootElement.TryGetProperty("Settings", out _) || doc.RootElement.TryGetProperty("settings", out _);
 
             if (!hasKnownKey)
-                throw new InvalidOperationException("Bu JSON dosyası geçerli bir QuestDay yedeği gibi görünmüyor.");
+                throw new InvalidOperationException("Bu JSON dosyası geçerli bir RotaElo yedeği gibi görünmüyor.");
         }
 
         var imported = JsonSerializer.Deserialize<AppData>(rawJson, JsonOptions)
@@ -206,10 +206,28 @@ public class StorageService
         imported.Tasks ??= [];
         imported.Habits ??= [];
         imported.HabitCompletionsByDate ??= [];
+        imported.HabitCountsByDate ??= [];
+        imported.HabitBonusByDate ??= [];
         imported.HabitMissedByDate ??= [];
         imported.RoadmapTabs ??= [];
         imported.PendingMailItems ??= [];
         imported.MailSettings ??= new();
+        imported.GoogleSettings ??= new();
+        imported.GoogleSettings.AwardedPhoneTaskIds ??= [];
+        imported.GoogleSettings.RecentSyncHistory ??= [];
+        imported.HabitGoogleTaskIdsByDate ??= [];
+        imported.CourseSessions ??= [];
+        imported.AttendanceRecords ??= [];
+        imported.PomodoroSettings ??= new();
+        imported.PomodoroSessions ??= [];
+        imported.PomodoroHistory ??= [];
+        imported.AwardedWeeklyPomodoroBonusWeeks ??= [];
+        if (imported.WeeklyPomodoroGoalSessions <= 0)
+            imported.WeeklyPomodoroGoalSessions = 10;
+        imported.AddictionItems ??= [];
+        imported.AddictionLogs ??= [];
+        imported.EloHistory ??= [];
+        imported.DailyMatchResults ??= [];
         imported.Settings ??= new();
         MigrateLegacySettings(imported);
 
@@ -231,14 +249,50 @@ public class StorageService
 
     private static bool MigrateLegacySettings(AppData data)
     {
+        bool changed = false;
         data.MailSettings ??= new();
+        data.GoogleSettings ??= new();
+        data.GoogleSettings.AwardedPhoneTaskIds ??= [];
+        data.GoogleSettings.RecentSyncHistory ??= [];
+        data.HabitGoogleTaskIdsByDate ??= [];
+        data.CourseSessions ??= [];
+        data.AttendanceRecords ??= [];
+        data.PomodoroSettings ??= new();
+        data.PomodoroSessions ??= [];
+        data.PomodoroHistory ??= [];
+        data.AwardedWeeklyPomodoroBonusWeeks ??= [];
+        if (data.WeeklyPomodoroGoalSessions <= 0)
+            data.WeeklyPomodoroGoalSessions = 10;
+        data.AddictionItems ??= [];
+        data.AddictionLogs ??= [];
+        data.EloHistory ??= [];
+        data.DailyMatchResults ??= [];
+        data.HabitCompletionsByDate ??= [];
+        data.HabitCountsByDate ??= [];
+        data.HabitBonusByDate ??= [];
+        data.HabitMissedByDate ??= [];
+        data.Tasks ??= [];
+        data.Habits ??= [];
+
         string resolved = MailAnalyzerService.ResolveModelId(data.MailSettings.GeminiModel);
         if (!string.Equals(data.MailSettings.GeminiModel, resolved, StringComparison.Ordinal))
         {
             data.MailSettings.GeminiModel = resolved;
-            return true;
+            changed = true;
         }
-        return false;
+
+        // Normalize multi-step targets and sync today's daily habit counters (auto-resets on new day)
+        RpgEngine.SyncDailyHabitCounters(data);
+
+        // Migrate legacy TotalXp into FACEIT Elo once when CurrentElo is missing
+        if (EloService.EnsureEloInitialized(data))
+            changed = true;
+
+        // Backward-compatibility: legacy CleanStreak Broken logs with Value == 0 normalize to Value = 1
+        if (AddictionService.NormalizeLegacyCleanStreakLogs(data))
+            changed = true;
+
+        return changed;
     }
 
     private static bool TryReadAndDeserialize(string path, out AppData? data)

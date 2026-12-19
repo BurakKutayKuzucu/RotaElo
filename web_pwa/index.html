@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#161618" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="RotaElo" />
+  <title>RotaElo</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="apple-touch-icon" href="./icon.svg" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-dot" id="syncDot" aria-hidden="true"></span>
+        <div>
+          <h1 class="brand-title">RotaElo</h1>
+          <p class="brand-sub" id="syncStatusText">Bağlanıyor...</p>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <button class="icon-btn" id="refreshBtn" type="button" title="Yenile" aria-label="Yenile">↻</button>
+        <button class="icon-btn" id="openSettingsBtn" type="button" title="Supabase Ayarları" aria-label="Ayarlar">⚙</button>
+      </div>
+    </header>
+
+    <!-- Unconfigured Banner -->
+    <section class="card notice-card hidden" id="setupBanner">
+      <p class="notice-text">Supabase bağlantısı henüz ayarlanmadı. Sağ üstteki ⚙ simgesinden <code>SUPABASE_URL</code> ve <code>SUPABASE_ANON_KEY</code> gir.</p>
+      <button class="btn btn-primary btn-sm" id="bannerConfigBtn" type="button">Bağlantıyı Ayarla</button>
+    </section>
+
+    <!-- 1. FACEIT ELO / Level Card -->
+    <section class="card faceit-card">
+      <div class="faceit-left">
+        <div class="faceit-ring" id="faceitRing">
+          <span class="faceit-lvl-num" id="faceitLevelText">4</span>
+        </div>
+        <div class="faceit-meta">
+          <div class="faceit-elo-row">
+            <span class="faceit-elo" id="faceitEloText">1,000 ELO</span>
+            <span class="pill pill-muted" id="faceitTierTag">LVL 4</span>
+          </div>
+          <div class="faceit-next" id="faceitNextText">51 ELO → Lv. 5</div>
+        </div>
+      </div>
+      <div class="faceit-bar-track">
+        <div class="faceit-bar-fill" id="faceitBarFill"></div>
+      </div>
+    </section>
+
+    <!-- 2. Pomodoro Controller Card -->
+    <section class="card pomo-card">
+      <div class="card-head">
+        <span class="card-title">Pomodoro</span>
+        <span class="pill" id="pomoStatePill">HAZIR</span>
+      </div>
+
+      <div class="pomo-clock" id="pomoClock">45:00</div>
+
+      <div class="pomo-label-row">
+        <input id="pomoLabelInput" class="text-input" type="text" maxlength="32"
+               placeholder="Etiket (örn. EE201, Lab, Quiz...)" autocomplete="off" />
+      </div>
+
+      <div class="pomo-controls">
+        <button class="btn btn-primary" id="pomoToggleBtn" type="button">Başlat</button>
+        <button class="btn btn-secondary" id="pomoResetBtn" type="button">Sıfırla</button>
+      </div>
+
+      <div class="preset-row">
+        <button class="chip-btn" data-mins="45" data-label="45/15" type="button">45 / 15</button>
+        <button class="chip-btn" data-mins="25" data-label="25/5" type="button">25 / 5</button>
+        <button class="chip-btn" data-mins="50" data-label="50/10" type="button">50 / 10</button>
+      </div>
+    </section>
+
+    <!-- 3. Today's Special Tasks Card -->
+    <section class="card tasks-card">
+      <div class="card-head">
+        <span class="card-title">Bugünün Özel Görevleri</span>
+        <span class="pill pill-muted" id="todayDatePill">—</span>
+      </div>
+
+      <form class="task-form" id="taskForm">
+        <input id="newTaskInput" class="text-input" type="text" maxlength="80"
+               placeholder="Bugüne özel görev ekle (örn. EE201 HW3)..." autocomplete="off" />
+        <button class="btn btn-primary btn-add" type="submit">Ekle</button>
+      </form>
+
+      <ul class="task-list" id="taskList"></ul>
+      <p class="empty-hint hidden" id="taskEmptyHint">Bugün için özel görev yok.</p>
+    </section>
+
+    <!-- 4. ESP-32S Idle GIF Picker -->
+    <section class="card gif-card">
+      <div class="card-head">
+        <span class="card-title">ESP-32S Bekleme GIF</span>
+        <span class="pill pill-muted" id="activeGifPill">gengar</span>
+      </div>
+      <div class="gif-grid" id="gifGrid"></div>
+    </section>
+  </div>
+
+  <!-- Supabase Settings Modal -->
+  <div class="modal-backdrop hidden" id="settingsModal" role="dialog" aria-modal="true">
+    <div class="modal-sheet">
+      <div class="card-head">
+        <span class="card-title">Supabase Bağlantısı</span>
+        <button class="icon-btn" id="closeSettingsBtn" type="button" aria-label="Kapat">✕</button>
+      </div>
+
+      <label class="field-label" for="cfgUrl">SUPABASE_URL</label>
+      <input id="cfgUrl" class="text-input" type="url" placeholder="https://xxxx.supabase.co" autocomplete="off" />
+
+      <label class="field-label" for="cfgKey">SUPABASE_ANON_KEY</label>
+      <input id="cfgKey" class="text-input" type="password" placeholder="eyJhbGci..." autocomplete="off" />
+
+      <div class="auth-divider">Opsiyonel (Auth RLS kullanıyorsan)</div>
+      <label class="field-label" for="cfgEmail">E-posta</label>
+      <input id="cfgEmail" class="text-input" type="email" placeholder="ornek@mail.com" autocomplete="email" />
+      <label class="field-label" for="cfgPassword">Şifre</label>
+      <input id="cfgPassword" class="text-input" type="password" placeholder="••••••••" autocomplete="current-password" />
+
+      <p class="modal-msg" id="settingsMsg"></p>
+
+      <div class="modal-actions">
+        <button class="btn btn-primary" id="saveSettingsBtn" type="button">Kaydet ve Bağlan</button>
+        <button class="btn btn-secondary" id="clearSettingsBtn" type="button">Temizle</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Optional runtime env injected at Vercel build (never committed with real secrets) -->
+  <script src="./config.js" onerror="void 0"></script>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

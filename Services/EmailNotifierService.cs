@@ -5,9 +5,9 @@ using System.Net.Mail;
 using System.Net.Security;
 using System.Net.Sockets;
 using System.Text;
-using QuestDay.Models;
+using RotaElo.Models;
 
-namespace QuestDay.Services;
+namespace RotaElo.Services;
 
 /// <summary>
 /// Sends daily RPG & upcoming-week school summary emails via .NET built-in SmtpClient (smtp.gmail.com:587 SSL).
@@ -24,15 +24,15 @@ public class EmailNotifierService
 
         string html = """
             <div style="font-family:'Segoe UI',sans-serif;background:#1E1F22;color:#DBDEE1;padding:24px;border-radius:12px;max-width:560px;">
-              <h2 style="margin:0 0 8px 0;color:#C4BFFA;">QuestDay · Bağlantı Testi Başarılı</h2>
+              <h2 style="margin:0 0 8px 0;color:#C4BFFA;">RotaElo · Bağlantı Testi Başarılı</h2>
               <p style="margin:0 0 12px 0;color:#949BA4;">Gmail SMTP bildirim sistemi sorunsuz çalışıyor! Günlük görevlerin ve yapay zeka ile yakalanan okul teslimlerin bu adrese özet olarak gönderilecek.</p>
               <div style="padding:10px 14px;background:#2B2D31;border-left:4px solid #06B6D4;border-radius:8px;font-size:13px;">
-                QuestDay • Günlük RPG Takvim &amp; Okul Mail Asistanı
+                RotaElo • Günlük RPG Takvim &amp; Okul Mail Asistanı
               </div>
             </div>
             """;
 
-        await SendHtmlEmailAsync(fromEmail, secrets.GmailAppPassword, toEmail, "QuestDay · Test Bildirimi Başarılı", html);
+        await SendHtmlEmailAsync(fromEmail, secrets.GmailAppPassword, toEmail, "RotaElo · Test Bildirimi Başarılı", html);
     }
 
     public async Task SendDailySummaryAsync(AppData data, SecretBundle secrets, DateOnly? todayOverride = null)
@@ -68,11 +68,11 @@ public class EmailNotifierService
             .ThenBy(x => RpgEngine.GetStartTimeSortKey(x.Task.StartTime))
             .ToList();
 
-        var pendingMail = data.PendingMailItems.OrderBy(i => i.DateKey).ToList();
+        var pendingMail = RpgEngine.SortPendingMailItems(data.PendingMailItems);
 
         var sb = new StringBuilder();
         sb.AppendLine("<div style=\"font-family:'Segoe UI',Arial,sans-serif;background:#1E1F22;color:#DBDEE1;padding:24px;border-radius:14px;max-width:620px;\">");
-        sb.AppendLine($"<h2 style=\"margin:0 0 4px 0;color:#FFFFFF;\">QuestDay · Günlük Özet ({today.ToString("d MMMM yyyy, dddd", TrCulture)})</h2>");
+        sb.AppendLine($"<h2 style=\"margin:0 0 4px 0;color:#FFFFFF;\">RotaElo · Günlük Özet ({today.ToString("d MMMM yyyy, dddd", TrCulture)})</h2>");
         sb.AppendLine($"<p style=\"margin:0 0 18px 0;color:#C4BFFA;font-size:13px;\">Lv. {profile.Level} · {profile.RankTitle} &nbsp;|&nbsp; {profile.TotalXp} XP &nbsp;|&nbsp; Seri: {profile.CurrentOverallStreak} gün &nbsp;|&nbsp; Bugün: %{todaySummary.CompletionPercent}</p>");
 
         // Today's Tasks
@@ -151,7 +151,7 @@ public class EmailNotifierService
 
         sb.AppendLine("</div>");
 
-        string subject = $"QuestDay · {today.ToString("d MMM", TrCulture)} Günlük Özet ({todayTasks.Count} görev, {upcomingMandatory.Count} yaklaşan)";
+        string subject = $"RotaElo · {today.ToString("d MMM", TrCulture)} Günlük Özet ({todayTasks.Count} görev, {upcomingMandatory.Count} yaklaşan)";
         await SendHtmlEmailAsync(fromEmail, secrets.GmailAppPassword, toEmail, subject, sb.ToString());
     }
 
@@ -171,7 +171,7 @@ public class EmailNotifierService
     {
         using var message = new MailMessage
         {
-            From = new MailAddress(fromEmail, "QuestDay Asistanı"),
+            From = new MailAddress(fromEmail, "RotaElo Asistanı"),
             Subject = subject,
             Body = htmlBody,
             IsBodyHtml = true,
@@ -240,7 +240,7 @@ public class EmailNotifierService
             if (!greet.StartsWith("220"))
                 return (false, $"SMTP sunucusu beklenmedik yanıt verdi: {greet}");
 
-            await WriteSmtpLineAsync(netStream, "EHLO questday.local", token);
+            await WriteSmtpLineAsync(netStream, "EHLO rotaelo.local", token);
             await ReadReplyFrom(plainReader);
 
             await WriteSmtpLineAsync(netStream, "STARTTLS", token);
@@ -255,7 +255,7 @@ public class EmailNotifierService
             }, token);
 
             var tlsReader = new ImapStreamReader(ssl);
-            await WriteSmtpLineAsync(ssl, "EHLO questday.local", token);
+            await WriteSmtpLineAsync(ssl, "EHLO rotaelo.local", token);
             await ReadReplyFrom(tlsReader);
 
             string userB64 = Convert.ToBase64String(Encoding.UTF8.GetBytes(gmailAddress.Trim()));

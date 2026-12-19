@@ -7,13 +7,13 @@ using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Shapes;
 using System.Windows.Threading;
-using QuestDay.Models;
-using QuestDay.Services;
+using RotaElo.Models;
+using RotaElo.Services;
 using Brush = System.Windows.Media.Brush;
 using Brushes = System.Windows.Media.Brushes;
 using Color = System.Windows.Media.Color;
 
-namespace QuestDay;
+namespace RotaElo;
 
 public partial class MainWindow : Window
 {
@@ -24,6 +24,8 @@ public partial class MainWindow : Window
     private readonly MailSyncService _mailSync = new();
     private readonly MailAnalyzerService _mailAnalyzer = new();
     private readonly EmailNotifierService _emailNotifier = new();
+    private readonly GoogleAuthService _googleAuth = new();
+    private readonly GoogleSyncService _googleSync;
     private readonly WindowHelper _windowHelper;
     private readonly TrayService _trayService;
     private readonly DispatcherTimer _midnightTimer;
@@ -45,10 +47,12 @@ public partial class MainWindow : Window
     private bool _isDailySummarySending;
     private bool _startupRetryScheduled;
     private bool _showAllHabits;
+    private bool _showOffDayBonusSection;
 
-    // Active top view: "__calendar__", "__mail__", or RoadmapTab.Id
+    // Active top view: "__calendar__", "__mail__", "__google__", or RoadmapTab.Id
     private const string TabCalendarId = "__calendar__";
     private const string TabMailId = "__mail__";
+    private const string TabGoogleId = "__google__";
     private string _activeTopTabId = TabCalendarId;
     private string _selectedNewTaskColor = "#EF4444";
     private string _selectedNewRoadmapColor = "#8B5CF6";
@@ -69,6 +73,7 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
 
+        _googleSync = new GoogleSyncService(_googleAuth);
         _windowHelper = new WindowHelper(this);
         _trayService = new TrayService();
 
@@ -86,12 +91,15 @@ public partial class MainWindow : Window
             {
                 bool wasOnToday = _selectedDate == _today;
                 _today = nowToday;
+                RpgEngine.SyncDailyHabitCounters(_data, _today);
+                EloService.ProcessEndOfDayElo(_data, _today);
+                _storage.Save(_data);
                 if (wasOnToday)
                 {
                     _selectedDate = _today;
                     _displayedMonth = new DateOnly(_today.Year, _today.Month, 1);
                 }
-                RefreshAll();
+                RefreshAll(checkLevelUp: true);
             }
 
             await TrySendScheduledDailySummaryAsync();
@@ -117,6 +125,7 @@ public partial class MainWindow : Window
         {
             _startupMailTimer.Stop();
             await RunSilentBackgroundMailScanAsync(isStartupScan: true);
+            await RunSilentBackgroundGoogleSyncAsync();
         };
 
         // Periodic silent background scan every 30 minutes
@@ -124,6 +133,7 @@ public partial class MainWindow : Window
         _periodicMailTimer.Tick += async (_, _) =>
         {
             await RunSilentBackgroundMailScanAsync(isStartupScan: false);
+            await RunSilentBackgroundGoogleSyncAsync();
         };
 
         SourceInitialized += MainWindow_SourceInitialized;
@@ -160,8 +170,13 @@ public partial class MainWindow : Window
             _storage.Save(_data);
         }
 
-        var initialProfile = RpgEngine.CalculateProfile(_data, _today);
-        _lastKnownLevel = initialProfile.Level;
+        bool eloInitialized = EloService.EnsureEloInitialized(_data, _today);
+        var endOfDay = EloService.ProcessEndOfDayElo(_data, _today);
+        if (eloInitialized || endOfDay.Changed)
+            _storage.Save(_data);
+
+        var initialElo = EloService.GetCurrentLevelInfo(_data, _today);
+        _lastKnownLevel = initialElo.Level;
 
         BuildQuickCategoryChips();
         RenderColorSwatches(NewTaskColorSwatches, _selectedNewTaskColor, hex => _selectedNewTaskColor = hex);
@@ -169,6 +184,10 @@ public partial class MainWindow : Window
 
         ApplyTheme(_data.Settings.UseDarkTheme);
         ApplyOpacity(_data.Settings.BackgroundOpacity);
+        InitializeTimetableAndPomodoro();
+        InitializeAddictions();
+        InitializeDigitalIdBridge();
+        InitializeSupabaseAndMedia();
         ApplyCompactMode(_data.Settings.IsCompactMode, saveBeforeSwitch: false);
         RestoreWindowPosition();
         ApplyPinModeUi(_data.Settings.PinMode);
@@ -206,6 +225,9 @@ public partial class MainWindow : Window
         _toastTimer.Stop();
         _startupMailTimer.Stop();
         _periodicMailTimer.Stop();
+        DisposePomodoroResources();
+        DisposeSupabaseAndMedia();
+        DisposeDigitalIdBridge();
         if (!_isFullscreen)
             SaveGeometryToSettings();
     }
@@ -225,6 +247,11 @@ public partial class MainWindow : Window
             ToggleFullscreen();
             e.Handled = true;
         }
+        else if (e.Key == Key.K && (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
+        {
+            QuickFocusAddTask_Click(sender, e);
+            e.Handled = true;
+        }
         else if (e.Key == Key.Escape)
         {
             if (EditOverlay.Visibility == Visibility.Visible)
@@ -235,6 +262,27 @@ public partial class MainWindow : Window
             else if (QuickMailPasteOverlay.Visibility == Visibility.Visible)
             {
                 QuickMailPasteOverlay.Visibility = Visibility.Collapsed;
+                e.Handled = true;
+            }
+            else if (TimetableOverlay.Visibility == Visibility.Visible)
+            {
+                if (CourseEditorBorder.Visibility == Visibility.Visible)
+                    CourseEditorCancel_Click(sender, e);
+                else
+                    TimetableOverlay.Visibility = Visibility.Collapsed;
+                e.Handled = true;
+            }
+            else if (PomodoroOverlay.Visibility == Visibility.Visible)
+            {
+                PomodoroOverlay.Visibility = Visibility.Collapsed;
+                e.Handled = true;
+            }
+            else if (AddictionsOverlay.Visibility == Visibility.Visible)
+            {
+                if (AddictionEditorBorder.Visibility == Visibility.Visible)
+                    AddictionEditorCancel_Click(sender, e);
+                else
+                    AddictionsOverlay.Visibility = Visibility.Collapsed;
                 e.Handled = true;
             }
             else if (SetupWizardOverlay.Visibility == Visibility.Visible)
@@ -283,87 +331,91 @@ public partial class MainWindow : Window
 
         if (!useDark)
         {
-            SetBrush("AppBgBrush", "#ECEEF3");
-            SetBrush("HeaderBgBrush", "#F2F3F7");
-            SetBrush("PanelBgBrush", "#F6F7FA");
-            SetBrush("SubtleSurfaceBrush", "#ECEEF3");
-            SetBrush("SurfaceHoverBrush", "#E3E6EE");
-            SetBrush("InputBgBrush", "#EFF1F5");
-            SetBrush("BorderBrushMain", "#DCDFE8");
-            SetBrush("BorderBrushSoft", "#E4E7EF");
+            SetBrush("AppBgBrush", "#F5F5F7");
+            SetBrush("SidebarBgBrush", "#ECEEF2");
+            SetBrush("HeaderBgBrush", "#F5F5F7");
+            SetBrush("PanelBgBrush", "#FFFFFF");
+            SetBrush("SubtleSurfaceBrush", "#F2F2F7");
+            SetBrush("SurfaceHoverBrush", "#E5E5EA");
+            SetBrush("InputBgBrush", "#F2F2F7");
+            SetBrush("BorderBrushMain", "#D1D1D6");
+            SetBrush("BorderBrushSoft", "#E5E5EA");
 
-            SetBrush("TextPrimaryBrush", "#242834");
-            SetBrush("TextSecondaryBrush", "#5E6678");
-            SetBrush("TextMutedBrush", "#8C94A6");
+            SetBrush("TextPrimaryBrush", "#1D1D1F");
+            SetBrush("TextSecondaryBrush", "#636366");
+            SetBrush("TextMutedBrush", "#8E8E93");
 
-            SetBrush("AccentBrush", "#7C3AED");
-            SetBrush("AccentSoftBgBrush", "#ECE6FF");
-            SetBrush("AccentSoftBorderBrush", "#D4C8FA");
-            SetBrush("AccentTextBrush", "#6D28D9");
+            SetBrush("AccentBrush", "#007AFF");
+            SetBrush("AccentSoftBgBrush", "#1F007AFF");
+            SetBrush("AccentSoftBorderBrush", "#55007AFF");
+            SetBrush("AccentTextBrush", "#007AFF");
 
-            SetBrush("SuccessBrush", "#10B981");
-            SetBrush("SuccessSoftBgBrush", "#E4F7EE");
-            SetBrush("SuccessSoftBorderBrush", "#A7E6CB");
-            SetBrush("SuccessTextBrush", "#059669");
+            SetBrush("SuccessBrush", "#34C759");
+            SetBrush("SuccessSoftBgBrush", "#1F34C759");
+            SetBrush("SuccessSoftBorderBrush", "#5534C759");
+            SetBrush("SuccessTextBrush", "#248A3D");
 
-            SetBrush("DangerBrush", "#DC2626");
-            SetBrush("DangerSoftBgBrush", "#FEE2E2");
-            SetBrush("DangerSoftBorderBrush", "#FECACA");
-            SetBrush("DangerTextBrush", "#DC2626");
+            SetBrush("DangerBrush", "#FF3B30");
+            SetBrush("DangerSoftBgBrush", "#1FFF3B30");
+            SetBrush("DangerSoftBorderBrush", "#55FF3B30");
+            SetBrush("DangerTextBrush", "#D70015");
 
-            SetBrush("StreakSoftBgBrush", "#FBF3DE");
-            SetBrush("StreakSoftBorderBrush", "#F2D99A");
-            SetBrush("StreakTextBrush", "#A16207");
+            SetBrush("StreakSoftBgBrush", "#24FF9F0A");
+            SetBrush("StreakSoftBorderBrush", "#66FF9F0A");
+            SetBrush("StreakTextBrush", "#B25000");
 
-            SetBrush("TrackBgBrush", "#DFE3EC");
+            SetBrush("TrackBgBrush", "#E5E5EA");
             SetBrush("OverlayScrimBrush", "#59111827");
-            SetBrush("ScrollThumbBrush", "#C5CBD9");
+            SetBrush("ScrollThumbBrush", "#C7C7CC");
 
-            RootBackgroundBrush.Color = Color.FromRgb(233, 236, 242);
-            ThemeToggleButton.Content = "🌙";
-            ThemeToggleButton.ToolTip = "Discord Grisi (Gece Modu)'na geç";
+            RootBackgroundBrush.Color = Color.FromRgb(245, 245, 247);
+            if (ThemeSunIcon != null) ThemeSunIcon.Visibility = Visibility.Collapsed;
+            if (ThemeMoonIcon != null) ThemeMoonIcon.Visibility = Visibility.Visible;
+            ThemeToggleButton.ToolTip = "Tema Değiştir (macOS Koyu Mod)";
         }
         else
         {
-            SetBrush("AppBgBrush", "#1E1F22");
-            SetBrush("HeaderBgBrush", "#2B2D31");
-            SetBrush("PanelBgBrush", "#313338");
-            SetBrush("SubtleSurfaceBrush", "#2B2D31");
-            SetBrush("SurfaceHoverBrush", "#3A3D44");
-            SetBrush("InputBgBrush", "#1E1F22");
-            SetBrush("BorderBrushMain", "#3F4147");
-            SetBrush("BorderBrushSoft", "#383A40");
+            SetBrush("AppBgBrush", "#1C1C1E");
+            SetBrush("SidebarBgBrush", "#161618");
+            SetBrush("HeaderBgBrush", "#1F1F22");
+            SetBrush("PanelBgBrush", "#242426");
+            SetBrush("SubtleSurfaceBrush", "#2C2C2E");
+            SetBrush("SurfaceHoverBrush", "#36363A");
+            SetBrush("InputBgBrush", "#1C1C1E");
+            SetBrush("BorderBrushMain", "#38383A");
+            SetBrush("BorderBrushSoft", "#2E2E30");
 
-            SetBrush("TextPrimaryBrush", "#DBDEE1");
-            SetBrush("TextSecondaryBrush", "#949BA4");
-            SetBrush("TextMutedBrush", "#6D737C");
+            SetBrush("TextPrimaryBrush", "#F5F5F7");
+            SetBrush("TextSecondaryBrush", "#AEAEB2");
+            SetBrush("TextMutedBrush", "#8E8E93");
 
-            SetBrush("AccentBrush", "#7C6EF6");
-            SetBrush("AccentSoftBgBrush", "#36344A");
-            SetBrush("AccentSoftBorderBrush", "#514D75");
-            SetBrush("AccentTextBrush", "#C4BFFA");
+            SetBrush("AccentBrush", "#0A84FF");
+            SetBrush("AccentSoftBgBrush", "#260A84FF");
+            SetBrush("AccentSoftBorderBrush", "#550A84FF");
+            SetBrush("AccentTextBrush", "#409CFF");
 
-            SetBrush("SuccessBrush", "#23A55A");
-            SetBrush("SuccessSoftBgBrush", "#24382E");
-            SetBrush("SuccessSoftBorderBrush", "#2D5A40");
-            SetBrush("SuccessTextBrush", "#5CE08E");
+            SetBrush("SuccessBrush", "#30D158");
+            SetBrush("SuccessSoftBgBrush", "#2430D158");
+            SetBrush("SuccessSoftBorderBrush", "#5530D158");
+            SetBrush("SuccessTextBrush", "#30D158");
 
-            SetBrush("DangerBrush", "#DA373C");
-            SetBrush("DangerSoftBgBrush", "#3E2428");
-            SetBrush("DangerSoftBorderBrush", "#6E3339");
-            SetBrush("DangerTextBrush", "#F87171");
+            SetBrush("DangerBrush", "#FF453A");
+            SetBrush("DangerSoftBgBrush", "#28FF453A");
+            SetBrush("DangerSoftBorderBrush", "#66FF453A");
+            SetBrush("DangerTextBrush", "#FF6961");
 
-            SetBrush("StreakSoftBgBrush", "#3A3222");
-            SetBrush("StreakSoftBorderBrush", "#61512F");
-            SetBrush("StreakTextBrush", "#F0B232");
+            SetBrush("StreakSoftBgBrush", "#28FF9F0A");
+            SetBrush("StreakSoftBorderBrush", "#66FF9F0A");
+            SetBrush("StreakTextBrush", "#FF9F0A");
 
-            SetBrush("TrackBgBrush", "#1E1F22");
+            SetBrush("TrackBgBrush", "#1C1C1E");
             SetBrush("OverlayScrimBrush", "#99111214");
-            SetBrush("ScrollThumbBrush", "#4E5058");
+            SetBrush("ScrollThumbBrush", "#48484A");
 
-            RootBackgroundBrush.Color = Color.FromRgb(30, 31, 34);
-            ThemeToggleButton.Content = "☀";
-            ThemeToggleButton.ToolTip = "Yumuşak Açık (Gündüz Modu)'na geç";
+            RootBackgroundBrush.Color = Color.FromRgb(28, 28, 30);
+            if (ThemeSunIcon != null) ThemeSunIcon.Visibility = Visibility.Visible;
+            if (ThemeMoonIcon != null) ThemeMoonIcon.Visibility = Visibility.Collapsed;
+            ThemeToggleButton.ToolTip = "Tema Değiştir (macOS Açık Mod)";
         }
 
         if (!_isInitializing)
@@ -398,7 +450,7 @@ public partial class MainWindow : Window
                 Padding = new Thickness(7, 2, 7, 2),
                 Margin = new Thickness(0, 0, 4, 2),
                 ToolTip = forceXp.HasValue
-                    ? "Opsiyonel Bonus Event (Side Quest): Turkuaz, +50 Bonus XP, katılmazsan günlük yüzden düşmez"
+                    ? "Opsiyonel Bonus Event (Side Quest): Turkuaz, +50 Bonus ELO, katılmazsan günlük yüzden düşmez"
                     : $"Sınıflandırma: {label}",
                 Content = new StackPanel
                 {
@@ -495,36 +547,86 @@ public partial class MainWindow : Window
         };
     }
 
-    // ==================== TOP NAVIGATION TABS ====================
+    // ==================== APPLE SIDEBAR NAVIGATION ====================
+
+    private void SidebarNavToday_Click(object sender, RoutedEventArgs e)
+    {
+        _activeTopTabId = TabCalendarId;
+        RefreshAll();
+    }
+
+    private void SidebarNavMail_Click(object sender, RoutedEventArgs e)
+    {
+        _activeTopTabId = TabMailId;
+        RefreshAll();
+    }
+
+    private void SidebarNavGoogle_Click(object sender, RoutedEventArgs e)
+    {
+        _activeTopTabId = TabGoogleId;
+        RefreshAll();
+    }
+
+    private void SidebarUsbStatus_MouseDown(object sender, MouseButtonEventArgs e)
+    {
+        OpenSettingsModal(openMailTab: false);
+    }
+
+    private void SidebarGoogleStatus_MouseDown(object sender, MouseButtonEventArgs e)
+    {
+        _activeTopTabId = TabGoogleId;
+        RefreshAll();
+    }
 
     private void RenderTopTabs()
     {
-        TopTabsPanel.Children.Clear();
+        // Update active state on static Apple Sidebar navigation items
+        if (SidebarNavTodayBtn != null) SidebarNavTodayBtn.Tag = _activeTopTabId == TabCalendarId ? "Active" : null;
+        if (SidebarNavMailBtn != null) SidebarNavMailBtn.Tag = _activeTopTabId == TabMailId ? "Active" : null;
+        if (SidebarNavGoogleBtn != null) SidebarNavGoogleBtn.Tag = _activeTopTabId == TabGoogleId ? "Active" : null;
 
-        // Tab 0: Calendar & Daily Tasks
-        TopTabsPanel.Children.Add(CreateTopTabButton(
-            label: "Takvim & Görevler",
-            badgeText: null,
-            isActive: _activeTopTabId == TabCalendarId,
-            onClick: () =>
-            {
-                _activeTopTabId = TabCalendarId;
-                RefreshAll();
-            }));
+        // Today active tasks count pill
+        if (SidebarTodayCountBadge != null && SidebarTodayCountText != null)
+        {
+            string todayKey = RpgEngine.ToDateKey(_today);
+            int todayPending = _data.Tasks.Count(t => t.DateKey == todayKey && (t.Kind == EntryKind.Reminder || !t.IsCompleted));
+            SidebarTodayCountBadge.Visibility = todayPending > 0 ? Visibility.Visible : Visibility.Collapsed;
+            SidebarTodayCountText.Text = todayPending.ToString();
+        }
 
-        // Tab 1: Mailden Yakalananlar (AI Okul Maili)
+        // Weekly timetable summary
+        if (SidebarTimetableStatText != null)
+        {
+            var (att, act) = TimetableService.GetWeekAttendanceSummary(_data, TimetableService.GetMondayOfWeek(_today));
+            SidebarTimetableStatText.Text = act > 0 ? $"{att}/{act}" : string.Empty;
+        }
+
+        // Mail pending badge
         int pendingMailCount = _data.PendingMailItems.Count;
-        TopTabsPanel.Children.Add(CreateTopTabButton(
-            label: "📥 Mailden Yakalananlar",
-            badgeText: pendingMailCount > 0 ? pendingMailCount.ToString() : null,
-            isActive: _activeTopTabId == TabMailId,
-            onClick: () =>
-            {
-                _activeTopTabId = TabMailId;
-                RefreshAll();
-            }));
+        if (SidebarMailBadge != null && SidebarMailBadgeText != null)
+        {
+            SidebarMailBadge.Visibility = pendingMailCount > 0 ? Visibility.Visible : Visibility.Collapsed;
+            SidebarMailBadgeText.Text = pendingMailCount.ToString();
+        }
 
-        // Roadmap Tabs (e.g. ⚡ EE Yol Haritası + any user-created tabs)
+        // Google Sync badge & sidebar device card status
+        int unsyncedGoogle = GetUnsyncedGoogleItemsCount();
+        string? googleBadge = !_data.GoogleSettings.IsConnected
+            ? "!"
+            : unsyncedGoogle > 0 ? unsyncedGoogle.ToString() : null;
+        if (SidebarGoogleBadge != null && SidebarGoogleBadgeText != null)
+        {
+            SidebarGoogleBadge.Visibility = !string.IsNullOrEmpty(googleBadge) ? Visibility.Visible : Visibility.Collapsed;
+            SidebarGoogleBadgeText.Text = googleBadge ?? string.Empty;
+        }
+        if (SidebarGoogleStatusText != null)
+        {
+            SidebarGoogleStatusText.Text = _data.GoogleSettings.IsConnected ? "Senkron" : "Bağlı Değil";
+            SidebarGoogleStatusText.Foreground = _data.GoogleSettings.IsConnected ? ResBrush("AccentTextBrush") : ResBrush("TextMutedBrush");
+        }
+
+        // Dynamic vertical Roadmap tabs inside Sidebar
+        TopTabsPanel.Children.Clear();
         foreach (var tab in _data.RoadmapTabs)
         {
             int done = tab.Items.Count(i => i.Status == CheckStatus.Done);
@@ -532,25 +634,50 @@ public partial class MainWindow : Window
             string badge = total > 0 ? $"{done}/{total}" : "";
 
             string tabId = tab.Id;
-            TopTabsPanel.Children.Add(CreateTopTabButton(
-                label: $"{tab.Icon} {tab.Name}",
-                badgeText: badge,
-                isActive: _activeTopTabId == tabId,
-                onClick: () =>
+            bool isActive = _activeTopTabId == tabId;
+            var btn = new System.Windows.Controls.Button
+            {
+                Style = (Style)FindResource("SidebarNavButtonStyle"),
+                Tag = isActive ? "Active" : null
+            };
+            var row = new Grid();
+            row.Children.Add(new TextBlock
+            {
+                Text = $"{tab.Icon}  {tab.Name}",
+                FontSize = 12,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                VerticalAlignment = VerticalAlignment.Center
+            });
+            if (!string.IsNullOrEmpty(badge))
+            {
+                row.Children.Add(new TextBlock
                 {
-                    _activeTopTabId = tabId;
-                    RefreshAll();
-                }));
+                    Text = badge,
+                    FontSize = 10,
+                    FontWeight = FontWeights.SemiBold,
+                    Foreground = ResBrush("TextMutedBrush"),
+                    HorizontalAlignment = System.Windows.HorizontalAlignment.Right,
+                    VerticalAlignment = VerticalAlignment.Center
+                });
+            }
+            btn.Content = row;
+            btn.Click += (_, _) =>
+            {
+                _activeTopTabId = tabId;
+                RefreshAll();
+            };
+            TopTabsPanel.Children.Add(btn);
         }
 
-        // "+ Sekme" Button
+        // "+ Yeni Sekme" Button
         var addTabBtn = new System.Windows.Controls.Button
         {
             Style = (Style)FindResource("GhostButtonStyle"),
-            Content = "+ Sekme",
-            FontSize = 11.5,
-            Padding = new Thickness(9, 4, 9, 4),
-            Margin = new Thickness(4, 0, 0, 0),
+            Content = "+ Yeni Sekme",
+            FontSize = 11.2,
+            Padding = new Thickness(9, 5, 9, 5),
+            Margin = new Thickness(0, 4, 0, 0),
+            HorizontalAlignment = System.Windows.HorizontalAlignment.Left,
             Foreground = ResBrush("AccentTextBrush"),
             ToolTip = "Yeni gelişim / kontrol listesi sekmesi ekle"
         };
@@ -561,69 +688,6 @@ public partial class MainWindow : Window
             NewTabNameBox.Focus();
         };
         TopTabsPanel.Children.Add(addTabBtn);
-    }
-
-    private UIElement CreateTopTabButton(string label, string? badgeText, bool isActive, Action onClick)
-    {
-        var content = new StackPanel
-        {
-            Orientation = System.Windows.Controls.Orientation.Horizontal,
-            VerticalAlignment = VerticalAlignment.Center
-        };
-
-        content.Children.Add(new TextBlock
-        {
-            Text = label,
-            FontSize = 12,
-            FontWeight = isActive ? FontWeights.SemiBold : FontWeights.Medium,
-            Foreground = isActive ? ResBrush("AccentTextBrush") : ResBrush("TextSecondaryBrush"),
-            VerticalAlignment = VerticalAlignment.Center
-        });
-
-        if (!string.IsNullOrWhiteSpace(badgeText))
-        {
-            content.Children.Add(new Border
-            {
-                Background = isActive ? ResBrush("AccentBrush") : ResBrush("SubtleSurfaceBrush"),
-                CornerRadius = new CornerRadius(7),
-                Padding = new Thickness(5.5, 1, 5.5, 1),
-                Margin = new Thickness(6, 0, 0, 0),
-                VerticalAlignment = VerticalAlignment.Center,
-                Child = new TextBlock
-                {
-                    Text = badgeText,
-                    FontSize = 10,
-                    FontWeight = FontWeights.SemiBold,
-                    Foreground = isActive ? Brushes.White : ResBrush("TextMutedBrush")
-                }
-            });
-        }
-
-        var border = new Border
-        {
-            Background = isActive ? ResBrush("AccentSoftBgBrush") : Brushes.Transparent,
-            BorderBrush = isActive ? ResBrush("AccentSoftBorderBrush") : Brushes.Transparent,
-            BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(9),
-            Padding = new Thickness(11, 5, 11, 5),
-            Margin = new Thickness(0, 0, 6, 0),
-            Cursor = System.Windows.Input.Cursors.Hand,
-            Child = content
-        };
-
-        border.MouseEnter += (_, _) =>
-        {
-            if (!isActive)
-                border.Background = ResBrush("SurfaceHoverBrush");
-        };
-        border.MouseLeave += (_, _) =>
-        {
-            if (!isActive)
-                border.Background = Brushes.Transparent;
-        };
-        border.MouseLeftButtonDown += (_, _) => onClick();
-
-        return border;
     }
 
     private RoadmapTab? GetActiveRoadmapTab() =>
@@ -709,8 +773,9 @@ public partial class MainWindow : Window
             Width = area.Width;
             Height = area.Height;
 
-            FullscreenButton.Content = "❐";
-            FullscreenButton.ToolTip = "Eski boyuta dön (Esc / F11)";
+            if (MaximizeIcon != null) MaximizeIcon.Visibility = Visibility.Collapsed;
+            if (RestoreIcon != null) RestoreIcon.Visibility = Visibility.Visible;
+            FullscreenButton.ToolTip = "Eski Boyuta Dön (Esc / F11)";
             RootCard.Opacity = 1.0;
         }
         else
@@ -726,7 +791,7 @@ public partial class MainWindow : Window
             }
             else
             {
-                CalendarColumn.Width = new GridLength(320);
+                CalendarColumn.Width = new GridLength(GetSavedCalendarPanelWidth());
                 Width = _restoreBounds.Width;
                 Height = _restoreBounds.Height;
             }
@@ -734,8 +799,9 @@ public partial class MainWindow : Window
             Left = _restoreBounds.Left;
             Top = _restoreBounds.Top;
 
-            FullscreenButton.Content = "▢";
-            FullscreenButton.ToolTip = "Tam ekran yap (F11)";
+            if (MaximizeIcon != null) MaximizeIcon.Visibility = Visibility.Visible;
+            if (RestoreIcon != null) RestoreIcon.Visibility = Visibility.Collapsed;
+            FullscreenButton.ToolTip = "Ekranı Kapla (F11)";
             ApplyOpacity(_data.Settings.BackgroundOpacity);
         }
 
@@ -747,22 +813,19 @@ public partial class MainWindow : Window
     private void RefreshAll(bool checkLevelUp = false)
     {
         var profile = RpgEngine.CalculateProfile(_data, _today);
+        var eloInfo = EloService.GetCurrentLevelInfo(_data, _today);
         var selectedSummary = RpgEngine.CalculateDaySummary(_data, _selectedDate, _today);
         var todaySummary = _selectedDate == _today
             ? selectedSummary
             : RpgEngine.CalculateDaySummary(_data, _today, _today);
 
-        if (checkLevelUp && profile.Level > _lastKnownLevel)
-            ShowLevelUpToast(profile);
-        _lastKnownLevel = profile.Level;
+        if (checkLevelUp && eloInfo.Level != _lastKnownLevel)
+            ShowRankChangeToast(eloInfo, eloInfo.Level > _lastKnownLevel);
+        _lastKnownLevel = eloInfo.Level;
 
-        LevelBadgeText.Text = $"Lv. {profile.Level} · {profile.RankTitle}";
+        RenderHeaderAndStripFaceitElo(eloInfo);
         StreakText.Text = $"{profile.CurrentOverallStreak} gün seri";
         BestStreakText.Text = $"{profile.BestOverallStreak} gün";
-
-        int remainingToNext = Math.Max(0, profile.XpRequiredForNextLevel - profile.XpIntoCurrentLevel);
-        XpSummaryText.Text = $"{profile.TotalXp} XP  ·  Sonraki seviyeye {remainingToNext} XP";
-        XpNextText.Text = $"{profile.XpIntoCurrentLevel} / {profile.XpRequiredForNextLevel} XP";
 
         RenderTopTabs();
 
@@ -772,12 +835,13 @@ public partial class MainWindow : Window
             CalendarMainView.Visibility = Visibility.Visible;
             RoadmapMainView.Visibility = Visibility.Collapsed;
             MailInboxView.Visibility = Visibility.Collapsed;
+            GoogleSyncView.Visibility = Visibility.Collapsed;
 
             DayScoreLabelText.Text = _selectedDate == _today
                 ? "Bugünün Puanı"
                 : _selectedDate.ToString("d MMM", TrCulture);
             DayPercentText.Text = $"%{selectedSummary.CompletionPercent}";
-            DayPointsText.Text = $"{selectedSummary.EarnedPoints} / {selectedSummary.PlannedPoints} XP";
+            DayPointsText.Text = $"{selectedSummary.EarnedPoints} / {selectedSummary.PlannedPoints} ELO";
             DayPercentText.Foreground = selectedSummary.CompletionPercent >= 100
                 ? ResBrush("SuccessTextBrush")
                 : ResBrush("AccentTextBrush");
@@ -785,6 +849,11 @@ public partial class MainWindow : Window
             string rawDateTitle = _selectedDate.ToString("d MMMM yyyy, dddd", TrCulture);
             SelectedDateTitleText.Text = CapitalizeWords(rawDateTitle);
             TodayBadge.Visibility = _selectedDate == _today ? Visibility.Visible : Visibility.Collapsed;
+
+            if (AppleToolbarTitleText != null)
+                AppleToolbarTitleText.Text = _selectedDate == _today ? "Bugün" : CapitalizeWords(_selectedDate.ToString("d MMMM", TrCulture));
+            if (AppleToolbarSubtitleText != null)
+                AppleToolbarSubtitleText.Text = $"{CapitalizeWords(rawDateTitle)} · {profile.CurrentOverallStreak} gün seri";
 
             RenderCalendar();
             RenderTasks();
@@ -795,6 +864,7 @@ public partial class MainWindow : Window
             CalendarMainView.Visibility = Visibility.Collapsed;
             RoadmapMainView.Visibility = Visibility.Collapsed;
             MailInboxView.Visibility = Visibility.Visible;
+            GoogleSyncView.Visibility = Visibility.Collapsed;
 
             DayScoreLabelText.Text = "Okul Maili";
             DayPercentText.Text = $"{_data.PendingMailItems.Count} bekliyor";
@@ -802,13 +872,35 @@ public partial class MainWindow : Window
                 ? $"Son: {_data.MailSettings.LastSyncAt.Value:HH:mm}"
                 : "Henüz taranmadı";
             DayPercentText.Foreground = ResBrush("AccentTextBrush");
+            if (AppleToolbarTitleText != null) AppleToolbarTitleText.Text = "Mailden Yakalananlar";
+            if (AppleToolbarSubtitleText != null) AppleToolbarSubtitleText.Text = $"{_data.PendingMailItems.Count} onay bekleyen akademik kayıt";
 
             RenderMailInboxView();
+        }
+        else if (_activeTopTabId == TabGoogleId)
+        {
+            CalendarMainView.Visibility = Visibility.Collapsed;
+            RoadmapMainView.Visibility = Visibility.Collapsed;
+            MailInboxView.Visibility = Visibility.Collapsed;
+            GoogleSyncView.Visibility = Visibility.Visible;
+
+            var gs = _data.GoogleSettings;
+            DayScoreLabelText.Text = "Google Senkron";
+            DayPercentText.Text = gs.IsConnected ? "Bağlı" : "Bağlı Değil";
+            DayPointsText.Text = gs.LastSyncAt.HasValue
+                ? $"Son: {gs.LastSyncAt.Value:HH:mm}"
+                : "Henüz yapılmadı";
+            DayPercentText.Foreground = gs.IsConnected ? ResBrush("SuccessTextBrush") : ResBrush("TextMutedBrush");
+            if (AppleToolbarTitleText != null) AppleToolbarTitleText.Text = "Google Senkron";
+            if (AppleToolbarSubtitleText != null) AppleToolbarSubtitleText.Text = gs.IsConnected ? $"Bağlı · {gs.ConnectedAccountEmail}" : "Telefon takvim & görev eşitleme";
+
+            RenderGoogleSyncView();
         }
         else if (activeTab != null)
         {
             CalendarMainView.Visibility = Visibility.Collapsed;
             MailInboxView.Visibility = Visibility.Collapsed;
+            GoogleSyncView.Visibility = Visibility.Collapsed;
             RoadmapMainView.Visibility = Visibility.Visible;
 
             int done = activeTab.Items.Count(i => i.Status == CheckStatus.Done);
@@ -821,22 +913,26 @@ public partial class MainWindow : Window
             DayPercentText.Foreground = pct >= 100
                 ? ResBrush("SuccessTextBrush")
                 : ResBrush("AccentTextBrush");
+            if (AppleToolbarTitleText != null) AppleToolbarTitleText.Text = activeTab.Name;
+            if (AppleToolbarSubtitleText != null) AppleToolbarSubtitleText.Text = $"{done}/{total} adım tamamlandı (%{pct})";
 
             RenderRoadmapTab(activeTab);
         }
 
-        _trayService.UpdateTooltip(profile.Level, profile.RankTitle, todaySummary.CompletionPercent);
+        _trayService.UpdateTooltip(eloInfo.Level, $"{FormatEloNumber(eloInfo.Elo)} ELO", todaySummary.CompletionPercent);
         UpdateProgressBars(animate: true);
+        PushDigitalIdSnapshot();
+        ScheduleSupabaseSyncFromLocalState();
         if (ProfileOverlay.Visibility == Visibility.Visible)
             RenderProfileView();
     }
 
     private void UpdateProgressBars(bool animate)
     {
-        var profile = RpgEngine.CalculateProfile(_data, _today);
+        var eloInfo = EloService.GetCurrentLevelInfo(_data, _today);
         if (XpBarFill.Parent is FrameworkElement xpParent && xpParent.ActualWidth > 0)
         {
-            double targetW = xpParent.ActualWidth * (profile.LevelProgressPercent / 100.0);
+            double targetW = xpParent.ActualWidth * (eloInfo.ProgressPercent / 100.0);
             SetBarWidth(XpBarFill, targetW, animate);
         }
 
@@ -1057,14 +1153,14 @@ public partial class MainWindow : Window
                     if (ev.Kind == EntryKind.Reminder)
                         return $"📅 {sched}{cat}{ev.Title} (Anımsatıcı)";
                     if (RpgEngine.IsBonusTask(ev))
-                        return $"{(ev.IsCompleted ? "✓ " : "✦ ")}{sched}{cat}{ev.Title} (+{ev.Points} Bonus XP)";
-                    return $"{(ev.IsCompleted ? "✓ " : "• ")}{sched}{cat}{ev.Title} (+{ev.Points} XP)";
+                        return $"{(ev.IsCompleted ? "✓ " : "✦ ")}{sched}{cat}{ev.Title} (+{ev.Points} Bonus ELO)";
+                    return $"{(ev.IsCompleted ? "✓ " : "• ")}{sched}{cat}{ev.Title} (+{ev.Points} ELO)";
                 });
             container.ToolTip = $"{dateTooltipHeader}\n" + string.Join("\n", lines);
         }
         else if (summary.EarnedPoints > 0)
         {
-            container.ToolTip = $"{dateTooltipHeader}\nKazanılan: {summary.EarnedPoints} XP (%{summary.CompletionPercent})";
+            container.ToolTip = $"{dateTooltipHeader}\nKazanılan: {summary.EarnedPoints} ELO (%{summary.CompletionPercent})";
         }
         else
         {
@@ -1133,13 +1229,21 @@ public partial class MainWindow : Window
         bool isReminder = task.Kind == EntryKind.Reminder;
         bool isBonus = RpgEngine.IsBonusTask(task);
         bool canComplete = RpgEngine.CanCompleteOnDate(task.DateKey, _today);
+        int targetCount = isReminder ? 1 : RpgEngine.ClampTargetCount(task.TargetCount);
+        int completedCount = isReminder ? 0 : Math.Clamp(task.CompletedCount, 0, targetCount);
+        bool isMultiStep = !isReminder && targetCount > 1;
+        bool isPartiallyDone = isMultiStep && completedCount > 0 && completedCount < targetCount;
         string colorHex = RpgEngine.ResolveTaskColorHex(task);
         Color accentColor = ParseHexColor(colorHex);
 
         var card = new Border
         {
             Background = (!isReminder && task.IsCompleted) ? ResBrush("SubtleSurfaceBrush") : ResBrush("PanelBgBrush"),
-            BorderBrush = ResBrush("BorderBrushSoft"),
+            BorderBrush = (!isReminder && task.IsCompleted)
+                ? ResBrush("SuccessSoftBorderBrush")
+                : isPartiallyDone
+                    ? ResBrush("AccentSoftBorderBrush")
+                    : ResBrush("BorderBrushSoft"),
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(11),
             Padding = new Thickness(0),
@@ -1161,10 +1265,11 @@ public partial class MainWindow : Window
         outerGrid.Children.Add(colorBar);
 
         var grid = new Grid { Margin = new Thickness(10, 9, 8, 9) };
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); // CheckBox OR static Reminder icon
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); // CheckBox OR static Reminder icon OR quick-step badge
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); // Category badge
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) }); // Title
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) }); // Title + progress bar
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); // XP badge (hidden for Reminder)
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); // Multi-step - / x/N / + control
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); // Actions
 
         if (isReminder)
@@ -1178,7 +1283,7 @@ public partial class MainWindow : Window
                 Background = new SolidColorBrush(Color.FromArgb(35, accentColor.R, accentColor.G, accentColor.B)),
                 Margin = new Thickness(0, 0, 10, 0),
                 VerticalAlignment = VerticalAlignment.Center,
-                ToolTip = "Anımsatıcı (XP ve günlük tamamlama yüzdesine dahil edilmez)",
+                ToolTip = "Anımsatıcı (ELO ve günlük tamamlama yüzdesine dahil edilmez)",
                 Child = new TextBlock
                 {
                     Text = "📅",
@@ -1189,6 +1294,52 @@ public partial class MainWindow : Window
             };
             Grid.SetColumn(reminderIcon, 0);
             grid.Children.Add(reminderIcon);
+        }
+        else if (isMultiStep)
+        {
+            // Quick +1 pill on left (clicking adds +1 step; - button on right undoes)
+            var quickStepBtn = new System.Windows.Controls.Button
+            {
+                Style = (Style)FindResource("GhostButtonStyle"),
+                Content = task.IsCompleted ? "✓" : $"{completedCount}/{targetCount}",
+                FontSize = 10.5,
+                FontWeight = FontWeights.SemiBold,
+                MinWidth = 34,
+                Padding = new Thickness(6, 3, 6, 3),
+                Margin = new Thickness(0, 0, 9, 0),
+                VerticalAlignment = VerticalAlignment.Center,
+                Background = task.IsCompleted
+                    ? ResBrush("SuccessSoftBgBrush")
+                    : isPartiallyDone
+                        ? ResBrush("AccentSoftBgBrush")
+                        : ResBrush("SubtleSurfaceBrush"),
+                Foreground = task.IsCompleted
+                    ? ResBrush("SuccessTextBrush")
+                    : isPartiallyDone
+                        ? ResBrush("AccentTextBrush")
+                        : ResBrush("TextSecondaryBrush"),
+                IsEnabled = canComplete && completedCount < targetCount,
+                ToolTip = !canComplete
+                    ? "Gelecek tarihteki görevler günü gelmeden tamamlanamaz"
+                    : task.IsCompleted
+                        ? $"Tamamlandı ({completedCount}/{targetCount})"
+                        : $"Tıklayınca +1 adım ekler (+{RpgEngine.ClampPoints(task.Points)} ELO)"
+            };
+            ToolTipService.SetShowOnDisabled(quickStepBtn, true);
+            quickStepBtn.Click += (_, _) =>
+            {
+                int before = RpgEngine.GetTaskEarnedPoints(task);
+                if (RpgEngine.TryStepTask(task, +1, _today))
+                {
+                    int delta = RpgEngine.GetTaskEarnedPoints(task) - before;
+                    if (delta != 0)
+                        EloService.ApplyEloDelta(_data, delta, task.Title, _selectedDate);
+                    _storage.Save(_data);
+                    RefreshAll(checkLevelUp: true);
+                }
+            };
+            Grid.SetColumn(quickStepBtn, 0);
+            grid.Children.Add(quickStepBtn);
         }
         else
         {
@@ -1210,13 +1361,17 @@ public partial class MainWindow : Window
             checkBox.Click += (_, _) =>
             {
                 bool desired = checkBox.IsChecked == true;
+                int before = RpgEngine.GetTaskEarnedPoints(task);
                 if (!RpgEngine.TryToggleTaskCompletion(task, desired, _today))
                 {
                     checkBox.IsChecked = task.IsCompleted;
                     return;
                 }
+                int delta = RpgEngine.GetTaskEarnedPoints(task) - before;
+                if (delta != 0)
+                    EloService.ApplyEloDelta(_data, delta, task.Title, _selectedDate);
                 _storage.Save(_data);
-                RefreshAll(checkLevelUp: task.IsCompleted);
+                RefreshAll(checkLevelUp: true);
             };
             Grid.SetColumn(checkBox, 0);
             grid.Children.Add(checkBox);
@@ -1364,27 +1519,59 @@ public partial class MainWindow : Window
                 titleStack.Children.Add(expandableDescPanel);
         }
 
+        if (isMultiStep)
+        {
+            titleStack.Children.Add(CreatePartialProgressBar(completedCount, targetCount, task.IsCompleted));
+        }
+
         Grid.SetColumn(titleStack, 2);
         grid.Children.Add(titleStack);
 
         if (!isReminder)
         {
-            var xpBadge = isBonus
-                ? CreateBonusXpPill(task.Points, task.IsCompleted)
-                : CreateXpPill(task.Points, task.IsCompleted);
+            FrameworkElement xpBadge = isMultiStep
+                ? CreateMultiStepXpPill(RpgEngine.GetTaskEarnedPoints(task), RpgEngine.GetTaskPlannedPoints(task), task.IsCompleted)
+                : isBonus
+                    ? CreateBonusXpPill(task.Points, task.IsCompleted)
+                    : CreateXpPill(task.Points, task.IsCompleted);
             Grid.SetColumn(xpBadge, 3);
             grid.Children.Add(xpBadge);
+        }
+
+        if (isMultiStep)
+        {
+            var stepper = CreateStepCounterControl(
+                completed: completedCount,
+                target: targetCount,
+                canIncrement: canComplete && completedCount < targetCount,
+                canDecrement: completedCount > 0,
+                disabledTooltip: "Gelecek tarihteki görevler günü gelmeden tamamlanamaz",
+                onStep: delta =>
+                {
+                    int before = RpgEngine.GetTaskEarnedPoints(task);
+                    if (RpgEngine.TryStepTask(task, delta, _today))
+                    {
+                        int eloDelta = RpgEngine.GetTaskEarnedPoints(task) - before;
+                        if (eloDelta != 0)
+                            EloService.ApplyEloDelta(_data, eloDelta, task.Title, _selectedDate);
+                        _storage.Save(_data);
+                        RefreshAll(checkLevelUp: true);
+                    }
+                });
+            stepper.Margin = new Thickness(6, 0, 2, 0);
+            Grid.SetColumn(stepper, 4);
+            grid.Children.Add(stepper);
         }
 
         if (isReminder)
         {
             card.ToolTip = string.IsNullOrWhiteSpace(task.Summary)
-                ? "Anımsatıcı (Event): Sadece hatırlatıcı olarak görünür, XP ve günlük yüzdeyi etkilemez."
+                ? "Anımsatıcı (Event): Sadece hatırlatıcı olarak görünür, ELO ve günlük yüzdeyi etkilemez."
                 : $"Anımsatıcı: {task.Summary}";
         }
         else if (isBonus)
         {
-            card.ToolTip = "Opsiyonel Bonus Event (Side Quest): Katılmazsan günlük yüzden ve serin düşmez; katılıp işaretlersen +50 Bonus XP kazanırsın.";
+            card.ToolTip = "Opsiyonel Bonus Event (Side Quest): Katılmazsan günlük yüzden ve serin düşmez; katılıp işaretlersen +50 Bonus ELO kazanırsın.";
         }
         else if (!string.IsNullOrWhiteSpace(task.Summary))
         {
@@ -1404,7 +1591,7 @@ public partial class MainWindow : Window
             Content = "✎",
             Padding = new Thickness(5, 2, 5, 2),
             FontSize = 11.5,
-            ToolTip = "Düzenle (Renk, Etiket, XP)"
+            ToolTip = "Düzenle (Renk, Etiket, ELO, Hedef)"
         };
         editBtn.Click += (_, _) => OpenEditTaskModal(task);
         actions.Children.Add(editBtn);
@@ -1419,13 +1606,16 @@ public partial class MainWindow : Window
         };
         deleteBtn.Click += (_, _) =>
         {
+            string deletedId = task.Id;
+            string deletedDateKey = task.DateKey;
             _data.Tasks.Remove(task);
             _storage.Save(_data);
+            NotifySupabaseTaskDeleted(deletedId, deletedDateKey);
             RefreshAll();
         };
         actions.Children.Add(deleteBtn);
 
-        Grid.SetColumn(actions, 4);
+        Grid.SetColumn(actions, 5);
         grid.Children.Add(actions);
 
         Grid.SetColumn(grid, 1);
@@ -1456,97 +1646,162 @@ public partial class MainWindow : Window
 
         var allActive = _data.Habits.Where(h => !h.IsArchived).ToList();
         var dueHabits = allActive
-            .Where(h => h.IsDueOn(_selectedDate) || completedMap.ContainsKey(h.Id))
-            .OrderBy(h => completedMap.ContainsKey(h.Id) || missedSet.Contains(h.Id))
+            .Where(h => h.IsDueOn(_selectedDate))
+            .OrderBy(h => RpgEngine.IsHabitFullyCompletedOn(_data, h, _selectedDate) || missedSet.Contains(h.Id))
             .ThenByDescending(h => h.Priority)
             .ThenByDescending(h => h.Points)
             .ToList();
 
-        var restingHabits = allActive
-            .Where(h => !h.IsDueOn(_selectedDate) && !completedMap.ContainsKey(h.Id))
-            .OrderByDescending(h => h.Priority)
+        var offDayHabits = allActive
+            .Where(h => !h.IsDueOn(_selectedDate))
+            .OrderByDescending(h => RpgEngine.GetHabitCompletedCount(_data, h, _selectedDate) > 0)
+            .ThenByDescending(h => h.Priority)
             .ThenByDescending(h => h.Points)
             .ToList();
 
-        int doneCount = dueHabits.Count(h => completedMap.ContainsKey(h.Id));
+        int doneCount = dueHabits.Count(h => RpgEngine.IsHabitFullyCompletedOn(_data, h, _selectedDate));
+        int bonusDoneCount = offDayHabits.Count(h => RpgEngine.GetHabitCompletedCount(_data, h, _selectedDate) > 0);
         HabitsCountText.Text = dueHabits.Count == 0
             ? "(0)"
             : $"({doneCount}/{dueHabits.Count})";
 
-        HabitsRestHintText.Text = restingHabits.Count > 0 && !_showAllHabits
-            ? $"· {restingHabits.Count} dinlenmede"
-            : string.Empty;
+        HabitsRestHintText.Text = bonusDoneCount > 0
+            ? $"· ★ {bonusDoneCount} bonus"
+            : offDayHabits.Count > 0 && !_showAllHabits && !_showOffDayBonusSection
+                ? $"· {offDayHabits.Count} off günü"
+                : string.Empty;
 
         ToggleAllHabitsButton.Visibility = allActive.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
-        bool hasAnythingToShow = dueHabits.Count > 0 || (_showAllHabits && restingHabits.Count > 0);
+        bool hasAnythingToShow = dueHabits.Count > 0 || offDayHabits.Count > 0;
         HabitsEmptyText.Visibility = hasAnythingToShow ? Visibility.Collapsed : Visibility.Visible;
         if (!hasAnythingToShow)
         {
-            HabitsEmptyText.Text = allActive.Count == 0
-                ? "Henüz alışkanlık yok. '+ Alışkanlık Ekle' ile günlük, X günde bir veya belirli günler için ekleyebilirsin."
-                : "Bu gün için aktif alışkanlık yok (hepsi dinlenme gününde). Düzenlemek için 'Tümünü Yönet'e tıklayabilirsin.";
+            HabitsEmptyText.Text = "Henüz alışkanlık yok. '+ Alışkanlık Ekle' ile günlük, X günde bir veya belirli günler için ekleyebilirsin.";
         }
 
         foreach (var habit in dueHabits)
         {
-            CheckStatus status = completedMap.TryGetValue(habit.Id, out int earnedSnap)
+            int completedSteps = RpgEngine.GetHabitCompletedCount(_data, habit, _selectedDate);
+            int targetSteps = RpgEngine.ClampTargetCount(habit.TargetCount);
+            bool isFullyDone = completedSteps >= targetSteps;
+
+            CheckStatus status = isFullyDone
                 ? CheckStatus.Done
-                : missedSet.Contains(habit.Id)
+                : missedSet.Contains(habit.Id) && completedSteps == 0
                     ? CheckStatus.NotDone
                     : CheckStatus.Pending;
 
-            int displayPoints = status == CheckStatus.Done ? earnedSnap : RpgEngine.ClampPoints(habit.Points);
+            int earnedPts = RpgEngine.GetHabitEarnedPointsOn(_data, habit, _selectedDate);
+            int displayPoints = targetSteps > 1
+                ? earnedPts
+                : (isFullyDone && earnedPts > 0 ? earnedPts : RpgEngine.ClampPoints(habit.Points));
             int streak = RpgEngine.GetHabitStreak(_data, habit.Id, _today);
-            HabitsListPanel.Children.Add(CreateHabitRow(habit, status, displayPoints, streak, isDueOnSelected: true));
+            HabitsListPanel.Children.Add(CreateHabitRow(habit, status, displayPoints, completedSteps, streak, isDueOnSelected: true));
         }
 
-        if (_showAllHabits)
+        // Compact collapsible "Off Günü / Bonus Yapılabilir" section below mandatory habits
+        if (offDayHabits.Count > 0)
         {
-            foreach (var habit in restingHabits)
+            bool isExpanded = _showAllHabits || _showOffDayBonusSection || bonusDoneCount > 0;
+            string chevron = isExpanded ? "▾" : "▸";
+            string headerLabel = bonusDoneCount > 0
+                ? $"{chevron} Off Günü / Bonus Yapılabilir ({offDayHabits.Count} · ★ {bonusDoneCount} bonus)"
+                : $"{chevron} Off Günü / Bonus Yapılabilir ({offDayHabits.Count})";
+
+            var offHeaderBtn = new System.Windows.Controls.Button
             {
-                int streak = RpgEngine.GetHabitStreak(_data, habit.Id, _today);
-                HabitsListPanel.Children.Add(CreateHabitRow(habit, CheckStatus.Pending, RpgEngine.ClampPoints(habit.Points), streak, isDueOnSelected: false));
+                Style = (Style)FindResource("GhostButtonStyle"),
+                HorizontalAlignment = System.Windows.HorizontalAlignment.Stretch,
+                HorizontalContentAlignment = System.Windows.HorizontalAlignment.Left,
+                Padding = new Thickness(8, 5, 8, 5),
+                Margin = new Thickness(0, dueHabits.Count > 0 ? 6 : 0, 0, isExpanded ? 6 : 2),
+                Background = ResBrush("SubtleSurfaceBrush"),
+                ToolTip = "Dinlenme günündeki alışkanlıklar zorunlu değildir ve seriyi bozmaz; istersen ekstra Bonus ELO için tamamlayabilirsin.",
+                Content = new TextBlock
+                {
+                    Text = headerLabel,
+                    FontSize = 11.2,
+                    FontWeight = FontWeights.SemiBold,
+                    Foreground = bonusDoneCount > 0 ? HexBrush("#22D3EE") : ResBrush("TextSecondaryBrush")
+                }
+            };
+            offHeaderBtn.Click += (_, _) =>
+            {
+                _showOffDayBonusSection = !isExpanded;
+                if (!isExpanded == false && _showAllHabits)
+                    _showAllHabits = false;
+                RenderHabits();
+            };
+            HabitsListPanel.Children.Add(offHeaderBtn);
+
+            if (isExpanded)
+            {
+                foreach (var habit in offDayHabits)
+                {
+                    int completedSteps = RpgEngine.GetHabitCompletedCount(_data, habit, _selectedDate);
+                    int targetSteps = RpgEngine.ClampTargetCount(habit.TargetCount);
+                    bool isFullyDone = completedSteps >= targetSteps;
+                    int earnedPts = RpgEngine.GetHabitEarnedPointsOn(_data, habit, _selectedDate);
+                    int displayPoints = targetSteps > 1
+                        ? earnedPts
+                        : (isFullyDone && earnedPts > 0 ? earnedPts : RpgEngine.ClampPoints(habit.Points));
+                    int streak = RpgEngine.GetHabitStreak(_data, habit.Id, _today);
+                    CheckStatus bonusStatus = isFullyDone ? CheckStatus.Done : CheckStatus.Pending;
+                    HabitsListPanel.Children.Add(CreateHabitRow(habit, bonusStatus, displayPoints, completedSteps, streak, isDueOnSelected: false));
+                }
             }
         }
     }
 
-    private UIElement CreateHabitRow(DailyHabit habit, CheckStatus status, int displayPoints, int streak, bool isDueOnSelected)
+    private UIElement CreateHabitRow(DailyHabit habit, CheckStatus status, int displayPoints, int completedSteps, int streak, bool isDueOnSelected)
     {
+        int targetSteps = RpgEngine.ClampTargetCount(habit.TargetCount);
+        bool isMultiStep = targetSteps > 1;
         bool isDone = status == CheckStatus.Done;
         bool isMissed = status == CheckStatus.NotDone;
+        bool isOffDay = !isDueOnSelected;
+        bool hasOffDayBonus = isOffDay && completedSteps > 0;
+        bool isPartiallyDone = isMultiStep && completedSteps > 0 && completedSteps < targetSteps;
 
+        var bonusCyanBorder = new SolidColorBrush(Color.FromArgb(135, 6, 182, 212));
         var card = new Border
         {
-            Background = (!isDueOnSelected || isDone || isMissed) ? ResBrush("SubtleSurfaceBrush") : ResBrush("PanelBgBrush"),
-            BorderBrush = isDone
-                ? ResBrush("SuccessSoftBorderBrush")
-                : isMissed
-                    ? ResBrush("DangerSoftBorderBrush")
-                    : ResBrush("BorderBrushSoft"),
+            Background = (isDone || isMissed || (isOffDay && !hasOffDayBonus)) ? ResBrush("SubtleSurfaceBrush") : ResBrush("PanelBgBrush"),
+            BorderBrush = hasOffDayBonus
+                ? bonusCyanBorder
+                : isDone
+                    ? ResBrush("SuccessSoftBorderBrush")
+                    : isPartiallyDone
+                        ? ResBrush("AccentSoftBorderBrush")
+                        : isMissed
+                            ? ResBrush("DangerSoftBorderBrush")
+                            : ResBrush("BorderBrushSoft"),
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(11),
             Padding = new Thickness(11, 8, 8, 8),
             Margin = new Thickness(0, 0, 0, 6),
-            Opacity = isDueOnSelected ? 1.0 : 0.72
+            Opacity = isOffDay ? (hasOffDayBonus ? 0.96 : 0.78) : 1.0
         };
 
         var grid = new Grid();
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); // Priority dot
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) }); // Title + recurrence tag
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) }); // Title + OFF badge + recurrence + progress
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); // Streak pill
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); // XP badge
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); // Yaptım/Yapmadım OR Rest badge
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); // Yaptım/Yapmadım OR Multi-step OR Off-day Bonus control
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); // Edit/Delete
 
         var prioDot = new Ellipse
         {
             Width = 7.5,
             Height = 7.5,
-            Fill = GetPriorityBrush(habit.Priority),
+            Fill = hasOffDayBonus ? HexBrush("#06B6D4") : GetPriorityBrush(habit.Priority),
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(0, 0, 9, 0),
-            ToolTip = $"Öncelik: {RpgEngine.GetPriorityLabel(habit.Priority)}"
+            ToolTip = isOffDay
+                ? $"Off Günü · Öncelik: {RpgEngine.GetPriorityLabel(habit.Priority)}"
+                : $"Öncelik: {RpgEngine.GetPriorityLabel(habit.Priority)}"
         };
         Grid.SetColumn(prioDot, 0);
         grid.Children.Add(prioDot);
@@ -1557,27 +1812,64 @@ public partial class MainWindow : Window
             Margin = new Thickness(0, 0, 6, 0)
         };
 
+        var titleHeaderRow = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
+        if (isOffDay)
+        {
+            titleHeaderRow.Children.Add(new Border
+            {
+                Background = hasOffDayBonus
+                    ? new SolidColorBrush(Color.FromArgb(40, 6, 182, 212))
+                    : ResBrush("PanelBgBrush"),
+                BorderBrush = hasOffDayBonus ? bonusCyanBorder : ResBrush("BorderBrushMain"),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(5),
+                Padding = new Thickness(5, 0.5, 5, 0.5),
+                Margin = new Thickness(0, 0, 6, 0),
+                VerticalAlignment = VerticalAlignment.Center,
+                ToolTip = "Dinlenme (Off) günü: Yapmazsan seri bozulmaz, yaparsan ekstra Bonus ELO kazanırsın.",
+                Child = new TextBlock
+                {
+                    Text = "OFF",
+                    FontSize = 9.5,
+                    FontWeight = FontWeights.Bold,
+                    Foreground = hasOffDayBonus ? HexBrush("#22D3EE") : ResBrush("TextMutedBrush")
+                }
+            });
+        }
+
         var titleText = new TextBlock
         {
             Text = habit.Title,
             FontSize = 13,
-            FontWeight = (!isDueOnSelected || isDone || isMissed) ? FontWeights.Normal : FontWeights.Medium,
-            Foreground = (!isDueOnSelected || isDone || isMissed) ? ResBrush("TextMutedBrush") : ResBrush("TextPrimaryBrush"),
-            TextDecorations = isDone ? TextDecorations.Strikethrough : null,
-            TextWrapping = TextWrapping.Wrap
+            FontWeight = ((isOffDay && !hasOffDayBonus) || isDone || isMissed) ? FontWeights.Normal : FontWeights.Medium,
+            Foreground = hasOffDayBonus
+                ? ResBrush("TextPrimaryBrush")
+                : (isOffDay || isDone || isMissed) ? ResBrush("TextMutedBrush") : ResBrush("TextPrimaryBrush"),
+            TextDecorations = (!isOffDay && isDone) ? TextDecorations.Strikethrough : null,
+            TextWrapping = TextWrapping.Wrap,
+            VerticalAlignment = VerticalAlignment.Center
         };
-        titleStack.Children.Add(titleText);
+        titleHeaderRow.Children.Add(titleText);
+        titleStack.Children.Add(titleHeaderRow);
 
-        // Show subtle recurrence tag (always for non-daily habits, and also in Manage All view)
-        if (habit.RecurrenceType != HabitRecurrenceType.Daily || _showAllHabits)
+        // Show subtle recurrence / multi-step tag
+        if (habit.RecurrenceType != HabitRecurrenceType.Daily || isMultiStep || isOffDay || _showAllHabits)
         {
+            string metaText = isMultiStep
+                ? $"↻ {habit.GetRecurrenceLabel()} · Günde {targetSteps}× ({RpgEngine.ClampPoints(habit.Points)} ELO/adım)"
+                : $"↻ {habit.GetRecurrenceLabel()}";
             titleStack.Children.Add(new TextBlock
             {
-                Text = $"↻ {habit.GetRecurrenceLabel()}",
+                Text = metaText,
                 FontSize = 10.5,
                 Foreground = ResBrush("TextMutedBrush"),
                 Margin = new Thickness(0, 2, 0, 0)
             });
+        }
+
+        if (isMultiStep)
+        {
+            titleStack.Children.Add(CreatePartialProgressBar(completedSteps, targetSteps, isDone));
         }
 
         Grid.SetColumn(titleStack, 1);
@@ -1607,79 +1899,204 @@ public partial class MainWindow : Window
             grid.Children.Add(streakBadge);
         }
 
-        var xpBadge = CreateXpPill(displayPoints, isDone);
+        int totalPotentialXp = targetSteps * RpgEngine.ClampPoints(habit.Points);
+        FrameworkElement xpBadge;
+        if (isOffDay)
+        {
+            string bonusXpText = isMultiStep
+                ? (isDone ? $"+{displayPoints} ELO (Bonus)" : $"+{displayPoints}/{totalPotentialXp} ELO (Bonus)")
+                : $"+{displayPoints} ELO (Bonus)";
+
+            xpBadge = new Border
+            {
+                Background = hasOffDayBonus ? new SolidColorBrush(Color.FromArgb(40, 6, 182, 212)) : ResBrush("PanelBgBrush"),
+                BorderBrush = hasOffDayBonus ? bonusCyanBorder : ResBrush("BorderBrushSoft"),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(7, 2.5, 7, 2.5),
+                VerticalAlignment = VerticalAlignment.Center,
+                Child = new TextBlock
+                {
+                    Text = bonusXpText,
+                    FontSize = 10.2,
+                    FontWeight = FontWeights.SemiBold,
+                    Foreground = hasOffDayBonus ? HexBrush("#22D3EE") : ResBrush("TextMutedBrush")
+                }
+            };
+        }
+        else
+        {
+            xpBadge = isMultiStep
+                ? CreateMultiStepXpPill(displayPoints, totalPotentialXp, isDone)
+                : CreateXpPill(displayPoints, isDone);
+        }
         xpBadge.Margin = new Thickness(0, 0, 8, 0);
         Grid.SetColumn(xpBadge, 3);
         grid.Children.Add(xpBadge);
 
+        bool canMarkHabit = RpgEngine.CanCompleteOnDate(_selectedDate, _today);
         if (isDueOnSelected)
         {
-            // Yaptım / Yapmadım toggle buttons (locked on future dates!)
-            bool canMarkHabit = RpgEngine.CanCompleteOnDate(_selectedDate, _today);
-            var statusPanel = CreateDoneNotDoneButtons(
-                currentStatus: status,
-                isEnabled: canMarkHabit,
-                disabledTooltip: "Gelecek tarihteki alışkanlıklar günü gelmeden işaretlenemez",
-                onSetStatus: newStatus =>
-                {
-                    if (!RpgEngine.CanCompleteOnDate(_selectedDate, _today)) return;
-                    string key = RpgEngine.ToDateKey(_selectedDate);
-                    if (_data.HabitCompletionsByDate.TryGetValue(key, out var cMap))
+            if (isMultiStep)
+            {
+                var stepper = CreateStepCounterControl(
+                    completed: completedSteps,
+                    target: targetSteps,
+                    canIncrement: canMarkHabit && completedSteps < targetSteps,
+                    canDecrement: completedSteps > 0,
+                    disabledTooltip: "Gelecek tarihteki alışkanlıklar günü gelmeden işaretlenemez",
+                    onStep: delta =>
                     {
-                        cMap.Remove(habit.Id);
-                        if (cMap.Count == 0) _data.HabitCompletionsByDate.Remove(key);
-                    }
-                    if (_data.HabitMissedByDate.TryGetValue(key, out var mSet))
-                    {
-                        mSet.Remove(habit.Id);
-                        if (mSet.Count == 0) _data.HabitMissedByDate.Remove(key);
-                    }
-
-                    if (newStatus == CheckStatus.Done)
-                    {
-                        if (!_data.HabitCompletionsByDate.TryGetValue(key, out var map))
+                        int before = RpgEngine.GetHabitEarnedPointsOn(_data, habit, _selectedDate);
+                        if (RpgEngine.TryStepHabit(_data, habit, _selectedDate, delta, _today))
                         {
-                            map = [];
-                            _data.HabitCompletionsByDate[key] = map;
+                            int eloDelta = RpgEngine.GetHabitEarnedPointsOn(_data, habit, _selectedDate) - before;
+                            if (eloDelta != 0)
+                                EloService.ApplyEloDelta(_data, eloDelta, habit.Title, _selectedDate);
+                            _storage.Save(_data);
+                            RefreshAll(checkLevelUp: true);
                         }
-                        map[habit.Id] = RpgEngine.ClampPoints(habit.Points);
-                    }
-                    else if (newStatus == CheckStatus.NotDone)
+                    });
+                Grid.SetColumn(stepper, 4);
+                grid.Children.Add(stepper);
+            }
+            else
+            {
+                // Yaptım / Yapmadım toggle buttons (locked on future dates!)
+                var statusPanel = CreateDoneNotDoneButtons(
+                    currentStatus: status,
+                    isEnabled: canMarkHabit,
+                    disabledTooltip: "Gelecek tarihteki alışkanlıklar günü gelmeden işaretlenemez",
+                    onSetStatus: newStatus =>
                     {
-                        if (!_data.HabitMissedByDate.TryGetValue(key, out var set))
+                        if (!RpgEngine.CanCompleteOnDate(_selectedDate, _today)) return;
+                        int before = RpgEngine.GetHabitEarnedPointsOn(_data, habit, _selectedDate);
+                        string key = RpgEngine.ToDateKey(_selectedDate);
+                        if (_data.HabitMissedByDate.TryGetValue(key, out var mSet))
                         {
-                            set = [];
-                            _data.HabitMissedByDate[key] = set;
+                            mSet.Remove(habit.Id);
+                            if (mSet.Count == 0) _data.HabitMissedByDate.Remove(key);
                         }
-                        set.Add(habit.Id);
-                    }
 
-                    _storage.Save(_data);
-                    RefreshAll(checkLevelUp: newStatus == CheckStatus.Done);
-                });
-            Grid.SetColumn(statusPanel, 4);
-            grid.Children.Add(statusPanel);
+                        if (newStatus == CheckStatus.Done)
+                        {
+                            RpgEngine.SetHabitCountOnDate(_data, habit, _selectedDate, 1, _today);
+                        }
+                        else
+                        {
+                            RpgEngine.SetHabitCountOnDate(_data, habit, _selectedDate, 0, _today);
+                            if (newStatus == CheckStatus.NotDone)
+                            {
+                                if (!_data.HabitMissedByDate.TryGetValue(key, out var set))
+                                {
+                                    set = [];
+                                    _data.HabitMissedByDate[key] = set;
+                                }
+                                set.Add(habit.Id);
+                            }
+                        }
+
+                        int eloDelta = RpgEngine.GetHabitEarnedPointsOn(_data, habit, _selectedDate) - before;
+                        if (eloDelta != 0)
+                            EloService.ApplyEloDelta(_data, eloDelta, habit.Title, _selectedDate);
+
+                        _storage.Save(_data);
+                        RefreshAll(checkLevelUp: true);
+                    });
+                Grid.SetColumn(statusPanel, 4);
+                grid.Children.Add(statusPanel);
+            }
         }
         else
         {
-            var restBadge = new Border
+            // Off-day Bonus controls (supports both single-step + Bonus / ★ Bonus Yapıldı and multi-step - x/N +)
+            if (isMultiStep)
             {
-                Background = ResBrush("PanelBgBrush"),
-                BorderBrush = ResBrush("BorderBrushMain"),
-                BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(7),
-                Padding = new Thickness(8, 3, 8, 3),
-                VerticalAlignment = VerticalAlignment.Center,
-                ToolTip = $"Bu alışkanlık seçili günde aktif değil ({habit.GetRecurrenceLabel()}). Dinlenme günleri seriyi bozmaz.",
-                Child = new TextBlock
+                var offBonusPanel = new StackPanel
                 {
-                    Text = "Dinlenme günü",
-                    FontSize = 10.5,
-                    Foreground = ResBrush("TextMutedBrush")
+                    Orientation = System.Windows.Controls.Orientation.Horizontal,
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+                if (isDone)
+                {
+                    offBonusPanel.Children.Add(new Border
+                    {
+                        Background = new SolidColorBrush(Color.FromArgb(45, 6, 182, 212)),
+                        BorderBrush = bonusCyanBorder,
+                        BorderThickness = new Thickness(1),
+                        CornerRadius = new CornerRadius(7),
+                        Padding = new Thickness(6, 2, 6, 2),
+                        Margin = new Thickness(0, 0, 5, 0),
+                        VerticalAlignment = VerticalAlignment.Center,
+                        Child = new TextBlock
+                        {
+                            Text = "★ Bonus Yapıldı",
+                            FontSize = 10,
+                            FontWeight = FontWeights.SemiBold,
+                            Foreground = HexBrush("#22D3EE")
+                        }
+                    });
                 }
-            };
-            Grid.SetColumn(restBadge, 4);
-            grid.Children.Add(restBadge);
+
+                var stepper = CreateStepCounterControl(
+                    completed: completedSteps,
+                    target: targetSteps,
+                    canIncrement: canMarkHabit && completedSteps < targetSteps,
+                    canDecrement: completedSteps > 0,
+                    disabledTooltip: "Gelecek tarihteki off gününe bonus eklenemez",
+                    onStep: delta =>
+                    {
+                        int before = RpgEngine.GetHabitEarnedPointsOn(_data, habit, _selectedDate);
+                        if (RpgEngine.TryStepHabit(_data, habit, _selectedDate, delta, _today))
+                        {
+                            int eloDelta = RpgEngine.GetHabitEarnedPointsOn(_data, habit, _selectedDate) - before;
+                            if (eloDelta != 0)
+                                EloService.ApplyEloDelta(_data, eloDelta, $"{habit.Title} (Bonus)", _selectedDate);
+                            _storage.Save(_data);
+                            RefreshAll(checkLevelUp: true);
+                        }
+                    });
+                offBonusPanel.Children.Add(stepper);
+                Grid.SetColumn(offBonusPanel, 4);
+                grid.Children.Add(offBonusPanel);
+            }
+            else
+            {
+                var bonusBtn = new System.Windows.Controls.Button
+                {
+                    Style = (Style)FindResource("GhostButtonStyle"),
+                    Content = isDone ? "★ Bonus Yapıldı" : "+ Bonus",
+                    FontSize = 11,
+                    FontWeight = FontWeights.SemiBold,
+                    Padding = new Thickness(9, 4, 9, 4),
+                    Background = isDone
+                        ? new SolidColorBrush(Color.FromArgb(48, 6, 182, 212))
+                        : ResBrush("PanelBgBrush"),
+                    Foreground = isDone ? HexBrush("#22D3EE") : ResBrush("TextSecondaryBrush"),
+                    IsEnabled = canMarkHabit || isDone,
+                    Opacity = (canMarkHabit || isDone) ? 1.0 : 0.45,
+                    ToolTip = !canMarkHabit && !isDone
+                        ? "Gelecek tarihteki off gününe bonus eklenemez"
+                        : isDone
+                            ? "Off günü bonusu eklendi! Geri almak için tekrar tıkla (-ELO)"
+                            : $"Off gününde ekstra tamamla (+{RpgEngine.ClampPoints(habit.Points)} Bonus ELO, döngüyü kaydırmaz)"
+                };
+                ToolTipService.SetShowOnDisabled(bonusBtn, true);
+                bonusBtn.Click += (_, _) =>
+                {
+                    int targetVal = isDone ? 0 : 1;
+                    if (targetVal > 0 && !RpgEngine.CanCompleteOnDate(_selectedDate, _today)) return;
+                    int before = RpgEngine.GetHabitEarnedPointsOn(_data, habit, _selectedDate);
+                    RpgEngine.SetHabitCountOnDate(_data, habit, _selectedDate, targetVal, _today);
+                    int eloDelta = RpgEngine.GetHabitEarnedPointsOn(_data, habit, _selectedDate) - before;
+                    if (eloDelta != 0)
+                        EloService.ApplyEloDelta(_data, eloDelta, $"{habit.Title} (Bonus)", _selectedDate);
+                    _storage.Save(_data);
+                    RefreshAll(checkLevelUp: true);
+                };
+                Grid.SetColumn(bonusBtn, 4);
+                grid.Children.Add(bonusBtn);
+            }
         }
 
         var actions = new StackPanel
@@ -1706,7 +2123,7 @@ public partial class MainWindow : Window
             Content = "✕",
             Padding = new Thickness(5, 2, 5, 2),
             FontSize = 11,
-            ToolTip = "Alışkanlığı kaldır (geçmiş XP korunur)"
+            ToolTip = "Alışkanlığı kaldır (geçmiş ELO korunur)"
         };
         deleteBtn.Click += (_, _) =>
         {
@@ -1809,7 +2226,7 @@ public partial class MainWindow : Window
         int pct = totalCount > 0 ? (int)Math.Round(doneCount * 100.0 / totalCount) : 0;
         int earnedXp = tab.Items.Where(i => i.Status == CheckStatus.Done).Sum(i => RpgEngine.ClampPoints(i.Points));
 
-        RoadmapStatsText.Text = $"{doneCount}/{totalCount} yapıldı · {notDoneCount} yapılmadı · %{pct} · +{earnedXp} XP";
+        RoadmapStatsText.Text = $"{doneCount}/{totalCount} yapıldı · {notDoneCount} yapılmadı · %{pct} · +{earnedXp} ELO";
         DeleteRoadmapTabButton.Visibility = _data.RoadmapTabs.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
 
         RoadmapItemsPanel.Children.Clear();
@@ -1895,10 +2312,19 @@ public partial class MainWindow : Window
 
         var statusButtons = CreateDoneNotDoneButtons(item.Status, newStatus =>
         {
+            bool wasDone = item.Status == CheckStatus.Done;
+            bool nowDone = newStatus == CheckStatus.Done;
             item.Status = newStatus;
-            item.CompletedAt = newStatus == CheckStatus.Done ? DateTime.Now : null;
+            item.CompletedAt = nowDone ? DateTime.Now : null;
+
+            int pts = RpgEngine.ClampPoints(item.Points);
+            if (!wasDone && nowDone)
+                EloService.ApplyEloDelta(_data, pts, item.Title, _today);
+            else if (wasDone && !nowDone)
+                EloService.ApplyEloDelta(_data, -pts, $"{item.Title} (Geri Alındı)", _today);
+
             _storage.Save(_data);
-            RefreshAll(checkLevelUp: newStatus == CheckStatus.Done);
+            RefreshAll(checkLevelUp: true);
         });
         Grid.SetColumn(statusButtons, 3);
         grid.Children.Add(statusButtons);
@@ -1959,7 +2385,7 @@ public partial class MainWindow : Window
             VerticalAlignment = VerticalAlignment.Center,
             Child = new TextBlock
             {
-                Text = $"+{RpgEngine.ClampPoints(points)} Bonus XP",
+                Text = $"+{RpgEngine.ClampPoints(points)} Bonus ELO",
                 FontSize = 10.6,
                 FontWeight = FontWeights.SemiBold,
                 Foreground = new SolidColorBrush(Color.FromRgb(34, 211, 238))
@@ -1979,7 +2405,7 @@ public partial class MainWindow : Window
             VerticalAlignment = VerticalAlignment.Center,
             Child = new TextBlock
             {
-                Text = $"+{RpgEngine.ClampPoints(points)} XP",
+                Text = $"+{RpgEngine.ClampPoints(points)} ELO",
                 FontSize = 10.8,
                 FontWeight = FontWeights.SemiBold,
                 Foreground = isCompleted ? ResBrush("SuccessTextBrush") : ResBrush("AccentTextBrush")
@@ -1999,6 +2425,11 @@ public partial class MainWindow : Window
 
     private void QuickFocusAddTask_Click(object sender, RoutedEventArgs e)
     {
+        if (_activeTopTabId != TabCalendarId)
+        {
+            _activeTopTabId = TabCalendarId;
+            RefreshAll();
+        }
         NewTaskTitleBox.Focus();
     }
 
@@ -2115,6 +2546,18 @@ public partial class MainWindow : Window
             ? RpgEngine.ClampPoints(parsed)
             : RpgEngine.GetDefaultPoints(priority);
 
+        int targetCount = 1;
+        if (kind != EntryKind.Reminder)
+        {
+            if (!int.TryParse(NewTaskTargetCountBox.Text.Trim(), out targetCount) || targetCount < 1 || targetCount > 20)
+            {
+                NewTaskValidationText.Text = "Günlük hedef 1 ile 20 arasında bir sayı olmalı.";
+                NewTaskValidationText.Visibility = Visibility.Visible;
+                NewTaskTargetCountBox.Focus();
+                return;
+            }
+        }
+
         string? location = string.IsNullOrWhiteSpace(NewTaskLocationBox.Text) ? null : NewTaskLocationBox.Text.Trim();
         string? description = string.IsNullOrWhiteSpace(NewTaskDescriptionBox.Text) ? null : NewTaskDescriptionBox.Text.Trim();
 
@@ -2126,9 +2569,10 @@ public partial class MainWindow : Window
             ColorHex = _selectedNewTaskColor,
             Priority = priority,
             Points = points,
+            TargetCount = targetCount,
+            CompletedCount = 0,
             Kind = kind,
             IsOptionalBonus = kind == EntryKind.BonusEvent,
-            IsCompleted = false,
             StartTime = startTime,
             EndTime = endTime,
             Location = location,
@@ -2143,6 +2587,7 @@ public partial class MainWindow : Window
         NewTaskEndTimeBox.Text = string.Empty;
         NewTaskLocationBox.Text = string.Empty;
         NewTaskDescriptionBox.Text = string.Empty;
+        NewTaskTargetCountBox.Text = "1";
         NewTaskDescContainer.Visibility = Visibility.Collapsed;
         ToggleNewTaskDescBtn.Content = "+ Not";
 
@@ -2258,11 +2703,22 @@ public partial class MainWindow : Window
             ? RpgEngine.ClampPoints(parsed)
             : RpgEngine.GetDefaultPoints(priority);
 
+        if (!int.TryParse(NewHabitTargetCountBox.Text.Trim(), out int targetCount) || targetCount < 1 || targetCount > 20)
+        {
+            NewHabitValidationText.Text = "Günlük hedef 1 ile 20 arasında bir sayı olmalı.";
+            NewHabitValidationText.Visibility = Visibility.Visible;
+            NewHabitTargetCountBox.Focus();
+            return;
+        }
+
         _data.Habits.Add(new DailyHabit
         {
             Title = title,
             Priority = priority,
             Points = points,
+            TargetCount = targetCount,
+            CompletedCount = 0,
+            LastCompletedDateKey = RpgEngine.ToDateKey(_today),
             CreatedDateKey = startDateKey,
             StartDateKey = startDateKey,
             RecurrenceType = recType,
@@ -2272,6 +2728,7 @@ public partial class MainWindow : Window
 
         NewHabitTitleBox.Text = string.Empty;
         NewHabitPointsBox.Text = RpgEngine.GetDefaultPoints(priority).ToString();
+        NewHabitTargetCountBox.Text = "1";
         NewHabitRecDaily.IsChecked = true;
         AddHabitPanel.Visibility = Visibility.Collapsed;
         ToggleAddHabitButton.Content = "+ Alışkanlık Ekle";
@@ -2440,8 +2897,11 @@ public partial class MainWindow : Window
         _selectedEditColor = RpgEngine.ResolveTaskColorHex(task);
         RenderColorSwatches(EditColorSwatches, _selectedEditColor, hex => _selectedEditColor = hex);
         int displayPts = task.Points > 0 ? task.Points : RpgEngine.GetDefaultPoints(task.Priority);
+        EditTargetCountGroup.Visibility = Visibility.Visible;
+        EditTargetCountBox.Text = RpgEngine.ClampTargetCount(task.TargetCount).ToString();
         PopulateEditModal(task.Title, task.Category, task.Priority, displayPts);
         UpdateEditModalKindVisibility();
+        UpdateTotalXpPreview(EditPointsBox, EditTargetCountBox, EditTotalXpPreviewText);
     }
 
     private void OpenEditHabitModal(DailyHabit habit)
@@ -2475,7 +2935,10 @@ public partial class MainWindow : Window
         EditHabitDaySun.IsChecked = days.Contains(DayOfWeek.Sunday);
         UpdateEditHabitRecurrenceVisibility();
 
+        EditTargetCountGroup.Visibility = Visibility.Visible;
+        EditTargetCountBox.Text = RpgEngine.ClampTargetCount(habit.TargetCount).ToString();
         PopulateEditModal(habit.Title, "", habit.Priority, habit.Points);
+        UpdateTotalXpPreview(EditPointsBox, EditTargetCountBox, EditTotalXpPreviewText);
     }
 
     private void EditHabitRecurrence_Changed(object sender, RoutedEventArgs e)
@@ -2520,6 +2983,9 @@ public partial class MainWindow : Window
 
         _selectedEditColor = string.IsNullOrWhiteSpace(item.ColorHex) ? "#8B5CF6" : item.ColorHex;
         RenderColorSwatches(EditColorSwatches, _selectedEditColor, hex => _selectedEditColor = hex);
+        EditTargetCountGroup.Visibility = Visibility.Collapsed;
+        EditTargetCountBox.Text = "1";
+        EditTotalXpPreviewText.Visibility = Visibility.Collapsed;
         PopulateEditModal(item.Title, item.Category, TaskPriority.Medium, item.Points);
     }
 
@@ -2619,11 +3085,24 @@ public partial class MainWindow : Window
                     ? EntryKind.BonusEvent
                     : EntryKind.Task;
 
+            int editTarget = 1;
+            if (selectedKind != EntryKind.Reminder)
+            {
+                if (!int.TryParse(EditTargetCountBox.Text.Trim(), out editTarget) || editTarget < 1 || editTarget > 20)
+                {
+                    EditValidationText.Text = "Günlük hedef 1 ile 20 arasında bir sayı olmalı.";
+                    EditValidationText.Visibility = Visibility.Visible;
+                    EditTargetCountBox.Focus();
+                    return;
+                }
+            }
+
             _editingTask.Title = title;
             _editingTask.Category = EditCategoryBox.Text.Trim();
             _editingTask.ColorHex = _selectedEditColor;
             _editingTask.Priority = priority;
             _editingTask.Points = points;
+            _editingTask.TargetCount = editTarget;
             _editingTask.Kind = selectedKind;
             _editingTask.IsOptionalBonus = selectedKind == EntryKind.BonusEvent;
             _editingTask.StartTime = startTime;
@@ -2635,6 +3114,14 @@ public partial class MainWindow : Window
         else if (_editingHabit != null)
         {
             EditValidationText.Visibility = Visibility.Collapsed;
+
+            if (!int.TryParse(EditTargetCountBox.Text.Trim(), out int editHabitTarget) || editHabitTarget < 1 || editHabitTarget > 20)
+            {
+                EditValidationText.Text = "Günlük hedef 1 ile 20 arasında bir sayı olmalı.";
+                EditValidationText.Visibility = Visibility.Visible;
+                EditTargetCountBox.Focus();
+                return;
+            }
 
             HabitRecurrenceType recType = EditHabitRecInterval.IsChecked == true
                 ? HabitRecurrenceType.EveryNDays
@@ -2680,10 +3167,17 @@ public partial class MainWindow : Window
             _editingHabit.Title = title;
             _editingHabit.Priority = priority;
             _editingHabit.Points = points;
+            _editingHabit.TargetCount = editHabitTarget;
             _editingHabit.RecurrenceType = recType;
             _editingHabit.IntervalDays = intervalDays;
             _editingHabit.StartDateKey = startDateKey;
             _editingHabit.DaysOfWeek = daysOfWeek;
+
+            // Keep selected day's habit count & earned XP clamped/synced with updated target/points
+            int existingCount = RpgEngine.GetHabitCompletedCount(_data, _editingHabit, _selectedDate);
+            if (existingCount > 0)
+                RpgEngine.SetHabitCountOnDate(_data, _editingHabit, _selectedDate, Math.Min(existingCount, editHabitTarget), _today);
+            RpgEngine.SyncDailyHabitCounters(_data, _today);
         }
         else if (_editingRoadmapItem != null)
         {
@@ -2831,7 +3325,12 @@ public partial class MainWindow : Window
 
         if (isCompact)
         {
+            if (AppleSidebar != null) AppleSidebar.Visibility = Visibility.Collapsed;
+            if (SidebarColumn != null) SidebarColumn.Width = new GridLength(0);
             CalendarPanel.Visibility = Visibility.Collapsed;
+            MainGridSplitter.Visibility = Visibility.Collapsed;
+            CalendarColumn.MinWidth = 0;
+            RightPanelColumn.MinWidth = 0;
             CalendarColumn.Width = new GridLength(0);
             ColumnSpacer.Width = new GridLength(0);
             StreakPill.Visibility = Visibility.Collapsed;
@@ -2840,18 +3339,23 @@ public partial class MainWindow : Window
             Width = Math.Clamp(_data.Settings.CompactWidth, 360, 580);
             Height = Math.Clamp(_data.Settings.CompactHeight, 450, 900);
             CompactToggleButton.Content = "Takvim";
-            CompactToggleButton.ToolTip = "Takvimi aç (Geniş mod)";
+            CompactToggleButton.ToolTip = "Takvimi ve kenar çubuğunu aç (Geniş mod)";
         }
         else
         {
+            if (AppleSidebar != null) AppleSidebar.Visibility = Visibility.Visible;
+            if (SidebarColumn != null) SidebarColumn.Width = new GridLength(222);
             CalendarPanel.Visibility = Visibility.Visible;
-            CalendarColumn.Width = new GridLength(320);
-            ColumnSpacer.Width = new GridLength(16);
+            MainGridSplitter.Visibility = Visibility.Visible;
+            CalendarColumn.MinWidth = 260;
+            RightPanelColumn.MinWidth = 380;
+            CalendarColumn.Width = new GridLength(GetSavedCalendarPanelWidth());
+            ColumnSpacer.Width = new GridLength(12);
             StreakPill.Visibility = Visibility.Visible;
 
-            MinWidth = 800;
-            Width = Math.Clamp(_data.Settings.ExpandedWidth, 820, 1480);
-            Height = Math.Clamp(_data.Settings.ExpandedHeight, 540, 1020);
+            MinWidth = 900;
+            Width = Math.Clamp(_data.Settings.ExpandedWidth, 960, 1600);
+            Height = Math.Clamp(_data.Settings.ExpandedHeight, 560, 1040);
             CompactToggleButton.Content = "Kompakt";
             CompactToggleButton.ToolTip = "Kompakt widget moduna geç";
         }
@@ -2892,6 +3396,8 @@ public partial class MainWindow : Window
         OpacityPercentText.Text = $"%{(int)Math.Round(OpacitySlider.Value * 100)}";
         AutoStartCheckBox.IsChecked = StartupService.IsAutoStartEnabled();
         MinimizeOnCloseCheckBox.IsChecked = _data.Settings.MinimizeToTrayOnClose;
+        PopulateDigitalIdSettingsUi();
+        PopulateSupabaseSettingsUi();
 
         // Mail & AI tab state
         var ms = _data.MailSettings;
@@ -2926,6 +3432,7 @@ public partial class MainWindow : Window
         SettingsTabMailBtn.IsChecked = openMailTab;
         SettingsGeneralPanel.Visibility = openMailTab ? Visibility.Collapsed : Visibility.Visible;
         SettingsMailPanel.Visibility = openMailTab ? Visibility.Visible : Visibility.Collapsed;
+        RefreshGoogleSettingsUi();
 
         _isUpdatingSettingsUi = false;
         SettingsOverlay.Visibility = Visibility.Visible;
@@ -2981,9 +3488,12 @@ public partial class MainWindow : Window
         ms.AutoAddToCalendar = AutoAddMailCheckBox.IsChecked == true;
         ms.EnableDailySummaryEmail = EnableDailySummaryCheckBox.IsChecked == true;
 
-        _secretStore.Save(new SecretBundle(
-            GeminiApiKey: GeminiApiKeyBox.Password.Trim(),
-            GmailAppPassword: GmailAppPasswordBox.Password.Trim()));
+        var existingSecrets = _secretStore.Load();
+        _secretStore.Save(existingSecrets with
+        {
+            GeminiApiKey = GeminiApiKeyBox.Password.Trim(),
+            GmailAppPassword = GmailAppPasswordBox.Password.Trim()
+        });
 
         _storage.Save(_data);
     }
@@ -3018,7 +3528,7 @@ public partial class MainWindow : Window
         MailSyncMetaText.Text = $"Son tarama: {lastSyncDesc} · Kaynak: {sourceDesc} · Otomatik ekleme: {(ms.AutoAddToCalendar ? "Açık" : "Onaylı")}";
 
         PendingMailListPanel.Children.Clear();
-        var items = _data.PendingMailItems.OrderBy(i => i.DateKey).ToList();
+        var items = RpgEngine.SortPendingMailItems(_data.PendingMailItems);
         ApproveAllMailButton.Visibility = items.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         PendingMailEmptyBox.Visibility = items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
 
@@ -3067,11 +3577,12 @@ public partial class MainWindow : Window
         string typeColorHex = isBonus ? RpgEngine.BonusEventColorHex : (isEvent ? "#EF4444" : "#8B5CF6");
         badges.Children.Add(CreateCategoryBadge(typeLabel, typeColorHex));
 
-        if (!string.IsNullOrWhiteSpace(item.Classification) &&
-            !item.Classification.Equals("Event", StringComparison.OrdinalIgnoreCase) &&
-            !item.Classification.Equals("Genel", StringComparison.OrdinalIgnoreCase))
+        string? displayCls = RpgEngine.GetPendingMailPriorityRank(item) == 1 ? "Quiz" : item.Classification;
+        if (!string.IsNullOrWhiteSpace(displayCls) &&
+            !displayCls.Equals("Event", StringComparison.OrdinalIgnoreCase) &&
+            !displayCls.Equals("Genel", StringComparison.OrdinalIgnoreCase))
         {
-            badges.Children.Add(CreateCategoryBadge(item.Classification, colorHex));
+            badges.Children.Add(CreateCategoryBadge(displayCls, colorHex));
         }
 
         var parsedDate = RpgEngine.ParseDateKey(item.DateKey);
@@ -3188,6 +3699,7 @@ public partial class MainWindow : Window
         _data.PendingMailItems.Remove(item);
         _storage.Save(_data);
         RefreshAll();
+        _ = RunSilentBackgroundGoogleSyncAsync();
     }
 
     private void RejectPendingMailItem(PendingMailItem item)
@@ -3196,6 +3708,7 @@ public partial class MainWindow : Window
         _data.PendingMailItems.Remove(item);
         _storage.Save(_data);
         RefreshAll();
+        _ = RunSilentBackgroundGoogleSyncAsync();
     }
 
     private void ApproveAllMail_Click(object sender, RoutedEventArgs e)
@@ -3354,7 +3867,7 @@ public partial class MainWindow : Window
 
     /// <summary>
     /// Runs a silent background mail scan (called 15s after startup and every 30 min).
-    /// Never shows error dialogs; logs silently to %AppData%\QuestDay\mail_sync.log and retries once in 2 minutes if offline.
+    /// Never shows error dialogs; logs silently to %AppData%\RotaElo\mail_sync.log and retries once in 2 minutes if offline.
     /// </summary>
     private async Task RunSilentBackgroundMailScanAsync(bool isStartupScan)
     {
@@ -3637,20 +4150,7 @@ public partial class MainWindow : Window
         Close();
     }
 
-    // ==================== LEVEL-UP TOAST ====================
-
-    private void ShowLevelUpToast(RpgProfile profile)
-    {
-        LevelUpToastText.Text = $"Seviye {profile.Level} · {profile.RankTitle}";
-        LevelUpToast.Visibility = Visibility.Visible;
-        LevelUpToast.Opacity = 0;
-
-        var fadeIn = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(220));
-        LevelUpToast.BeginAnimation(OpacityProperty, fadeIn);
-
-        _toastTimer.Stop();
-        _toastTimer.Start();
-    }
+    // ==================== RANK-UP / DERANK TOAST ====================
 
     private void HideLevelUpToast()
     {

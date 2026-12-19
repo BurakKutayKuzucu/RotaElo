@@ -3,7 +3,7 @@ using System.IO;
 using System.Reflection;
 using Microsoft.Win32;
 
-namespace QuestDaySetup;
+namespace RotaEloSetup;
 
 public record InstallOptions(
     string InstallDir,
@@ -15,10 +15,10 @@ public record InstallOptions(
 
 public static class InstallerEngine
 {
-    public const string AppName = "QuestDay";
+    public const string AppName = "RotaElo";
     public const string AppVersion = "1.0.0";
     private const string RunKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
-    private const string UninstallKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\QuestDay";
+    private const string UninstallKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\RotaElo";
 
     public static string DefaultInstallDir => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -35,31 +35,31 @@ public static class InstallerEngine
 
     public static void Install(InstallOptions options, Action<int, string>? onProgress = null)
     {
-        onProgress?.Invoke(10, "Çalışan QuestDay süreçleri kontrol ediliyor...");
-        StopRunningQuestDay();
+        onProgress?.Invoke(10, "Çalışan RotaElo süreçleri kontrol ediliyor...");
+        StopRunningRotaElo();
 
         onProgress?.Invoke(25, "Kurulum klasörü hazırlanıyor...");
         Directory.CreateDirectory(options.InstallDir);
 
         onProgress?.Invoke(45, "Uygulama dosyaları çıkarılıyor...");
-        ExtractPayloadFile("Payload.QuestDay.exe", Path.Combine(options.InstallDir, "QuestDay.exe"));
-        ExtractPayloadFile("Payload.QuestDay.dll", Path.Combine(options.InstallDir, "QuestDay.dll"));
-        ExtractPayloadFile("Payload.QuestDay.deps.json", Path.Combine(options.InstallDir, "QuestDay.deps.json"));
-        ExtractPayloadFile("Payload.QuestDay.runtimeconfig.json", Path.Combine(options.InstallDir, "QuestDay.runtimeconfig.json"));
-        ExtractPayloadFile("Payload.questday.ico", Path.Combine(options.InstallDir, "questday.ico"));
+        ExtractPayloadFile("Payload.RotaElo.exe", Path.Combine(options.InstallDir, "RotaElo.exe"));
+        ExtractPayloadFile("Payload.RotaElo.dll", Path.Combine(options.InstallDir, "RotaElo.dll"));
+        ExtractPayloadFile("Payload.RotaElo.deps.json", Path.Combine(options.InstallDir, "RotaElo.deps.json"));
+        ExtractPayloadFile("Payload.RotaElo.runtimeconfig.json", Path.Combine(options.InstallDir, "RotaElo.runtimeconfig.json"));
+        ExtractPayloadFile("Payload.rotaelo.ico", Path.Combine(options.InstallDir, "rotaelo.ico"));
 
         onProgress?.Invoke(65, "Kaldırma aracı kopyalanıyor...");
         string uninstallerDir = Path.Combine(options.InstallDir, "Uninstaller");
         Directory.CreateDirectory(uninstallerDir);
         string uninstallerExe = CopySelfForUninstaller(uninstallerDir);
 
-        string exePath = Path.Combine(options.InstallDir, "QuestDay.exe");
-        string icoPath = Path.Combine(options.InstallDir, "questday.ico");
+        string exePath = Path.Combine(options.InstallDir, "RotaElo.exe");
+        string icoPath = Path.Combine(options.InstallDir, "rotaelo.ico");
 
         onProgress?.Invoke(80, "Kısayollar oluşturuluyor...");
         if (options.CreateDesktopShortcut)
         {
-            CreateShortcut(DesktopShortcutPath, exePath, options.InstallDir, icoPath, "QuestDay — Masaüstü RPG Takvim & Görev Widget'ı");
+            CreateShortcut(DesktopShortcutPath, exePath, options.InstallDir, icoPath, "RotaElo — Masaüstü RPG Takvim & Görev Widget'ı");
         }
 
         if (options.CreateStartMenuShortcut)
@@ -68,14 +68,14 @@ public static class InstallerEngine
             CreateShortcut(
                 Path.Combine(StartMenuFolderPath, $"{AppName}.lnk"),
                 exePath, options.InstallDir, icoPath,
-                "QuestDay — Masaüstü RPG Takvim & Görev Widget'ı");
+                "RotaElo — Masaüstü RPG Takvim & Görev Widget'ı");
 
             if (!string.IsNullOrEmpty(uninstallerExe))
             {
                 CreateShortcut(
-                    Path.Combine(StartMenuFolderPath, "QuestDay'i Kaldır.lnk"),
+                    Path.Combine(StartMenuFolderPath, "RotaElo'i Kaldır.lnk"),
                     uninstallerExe, uninstallerDir, icoPath,
-                    "QuestDay uygulamasını bilgisayardan kaldır",
+                    "RotaElo uygulamasını bilgisayardan kaldır",
                     arguments: "--uninstall");
             }
         }
@@ -99,7 +99,7 @@ public static class InstallerEngine
 
     public static void Uninstall(bool removeUserData)
     {
-        StopRunningQuestDay();
+        StopRunningRotaElo();
 
         string installDir = GetRegisteredInstallDir() ?? DefaultInstallDir;
 
@@ -141,7 +141,7 @@ public static class InstallerEngine
     }
 
     /// <summary>
-    /// Validates that an uninstall target path is strictly the QuestDay user install directory
+    /// Validates that an uninstall target path is strictly the RotaElo user install directory
     /// and contains no cmd.exe shell metacharacters before scheduling recursive deletion.
     /// </summary>
     public static bool IsSafeInstallDirectory(string? candidateDir, bool requireExeCheck = false)
@@ -168,18 +168,18 @@ public static class InstallerEngine
         string? root = Path.GetPathRoot(normalized)?.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         if (string.Equals(normalized, root, StringComparison.OrdinalIgnoreCase)) return false;
 
-        // Must match or reside strictly inside %LocalAppData%\Programs\QuestDay
+        // Must match or reside strictly inside %LocalAppData%\Programs\RotaElo
         bool matchesDefault = string.Equals(normalized, expectedRoot, StringComparison.OrdinalIgnoreCase)
             || normalized.StartsWith(expectedRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
         if (!matchesDefault) return false;
 
         if (!Directory.Exists(normalized)) return false;
-        if (requireExeCheck && !File.Exists(Path.Combine(normalized, "QuestDay.exe"))) return false;
+        if (requireExeCheck && !File.Exists(Path.Combine(normalized, "RotaElo.exe"))) return false;
 
         return true;
     }
 
-    private static void StopRunningQuestDay()
+    private static void StopRunningRotaElo()
     {
         try
         {
@@ -219,10 +219,10 @@ public static class InstallerEngine
         string sourceDir = Path.GetDirectoryName(currentExe) ?? string.Empty;
         string[] setupFiles =
         [
-            "QuestDaySetup.exe",
-            "QuestDaySetup.dll",
-            "QuestDaySetup.deps.json",
-            "QuestDaySetup.runtimeconfig.json"
+            "RotaEloSetup.exe",
+            "RotaEloSetup.dll",
+            "RotaEloSetup.deps.json",
+            "RotaEloSetup.runtimeconfig.json"
         ];
 
         foreach (var fileName in setupFiles)
@@ -235,7 +235,7 @@ public static class InstallerEngine
             }
         }
 
-        return Path.Combine(uninstallerDir, "QuestDaySetup.exe");
+        return Path.Combine(uninstallerDir, "RotaEloSetup.exe");
     }
 
     private static void CreateShortcut(

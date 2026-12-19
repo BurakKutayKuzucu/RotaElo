@@ -1,9 +1,9 @@
-<Window x:Class="QuestDay.MainWindow"
+<Window x:Class="RotaElo.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="QuestDay"
-        Icon="pack://application:,,,/Assets/questday_logo.png"
-        Width="940" Height="640"
+        Title="RotaElo"
+        Icon="pack://application:,,,/Assets/rotaelo_logo.png"
+        Width="1080" Height="680"
         MinWidth="360" MinHeight="450"
         WindowStyle="None"
         AllowsTransparency="True"
@@ -32,12 +32,13 @@
                     <RowDefinition Height="*" />    <!-- Main View (Calendar OR Roadmap Tab) -->
                 </Grid.RowDefinitions>
 
-                <!-- ================= ROW 0: DRAGGABLE TOP BAR ================= -->
+                <!-- ================= ROW 0: DRAGGABLE PURE-BLACK WINDOWS 11 TITLE BAR ================= -->
                 <Border Grid.Row="0"
-                        Background="{DynamicResource HeaderBgBrush}"
-                        BorderBrush="{DynamicResource BorderBrushSoft}"
+                        Background="#000000"
+                        BorderBrush="#1E2024"
                         BorderThickness="0,0,0,1"
-                        Padding="16,9"
+                        Padding="14,0,0,0"
+                        MinHeight="36"
                         MouseLeftButtonDown="Header_MouseLeftButtonDown">
                     <Grid>
                         <Grid.ColumnDefinitions>
@@ -49,33 +50,37 @@
                         <!-- Brand (Profile Trigger) & Calm Level / Streak Pills -->
                         <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
                             <Button x:Name="ProfileTriggerButton"
-                                    Style="{StaticResource GhostButtonStyle}"
-                                    Padding="6,3"
+                                    Style="{StaticResource TitleBarActionButtonStyle}"
+                                    Padding="6,2"
                                     Margin="-4,0,0,0"
                                     ToolTip="Profil, İstatistikler, Aktivite Matrisi ve Yedek Yönetimi"
                                     Click="OpenProfile_Click">
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                    <Border Width="26" Height="26" CornerRadius="13" ClipToBounds="True"
-                                            Background="{DynamicResource SubtleSurfaceBrush}"
+                                    <Border Width="24" Height="24" CornerRadius="12" ClipToBounds="True"
+                                            Background="#1A1B1E"
                                             Margin="0,0,8,0" VerticalAlignment="Center">
                                         <Image x:Name="HeaderAvatarImage"
-                                               Source="pack://application:,,,/Assets/questday_logo.png"
-                                               Width="26" Height="26" Stretch="UniformToFill"
+                                               Source="pack://application:,,,/Assets/rotaelo_logo.png"
+                                               Width="24" Height="24" Stretch="UniformToFill"
                                                RenderOptions.BitmapScalingMode="HighQuality" />
                                     </Border>
 
-                                    <TextBlock x:Name="HeaderBrandNameText" Text="QuestDay" FontSize="14.5" FontWeight="SemiBold"
-                                               Foreground="{DynamicResource TextPrimaryBrush}"
+                                    <TextBlock x:Name="HeaderBrandNameText" Text="RotaElo" FontSize="14" FontWeight="SemiBold"
+                                               Foreground="#F2F3F5"
                                                VerticalAlignment="Center" />
 
-                                    <Border Background="{DynamicResource AccentSoftBgBrush}"
-                                            BorderBrush="{DynamicResource AccentSoftBorderBrush}"
+                                    <Border Background="#18181B"
+                                            BorderBrush="#3F3F46"
                                             BorderThickness="1"
-                                            CornerRadius="10" Padding="9,2.5" Margin="9,0,0,0"
+                                            CornerRadius="12" Padding="5,2,9,2" Margin="9,0,0,0"
                                             VerticalAlignment="Center">
-                                        <TextBlock x:Name="LevelBadgeText" Text="Lv. 1 · Çaylak"
-                                                   FontSize="11" FontWeight="SemiBold"
-                                                   Foreground="{DynamicResource AccentTextBrush}" />
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Border x:Name="HeaderFaceitBadgeHost" Width="22" Height="22" Margin="0,0,6,0" VerticalAlignment="Center" />
+                                            <TextBlock x:Name="LevelBadgeText" Text="1,000 ELO"
+                                                       FontSize="11" FontWeight="Bold"
+                                                       Foreground="#EAB308"
+                                                       VerticalAlignment="Center" />
+                                        </StackPanel>
                                     </Border>
                                 </StackPanel>
                             </Button>
@@ -84,187 +89,534 @@
                                     Background="{DynamicResource StreakSoftBgBrush}"
                                     BorderBrush="{DynamicResource StreakSoftBorderBrush}"
                                     BorderThickness="1"
-                                    CornerRadius="10" Padding="8,2.5" Margin="4,0,0,0"
+                                    CornerRadius="10" Padding="8,2" Margin="5,0,0,0"
                                     VerticalAlignment="Center"
                                     ToolTip="Üst üste puan kazandığın gün sayısı">
                                 <TextBlock x:Name="StreakText" Text="0 gün seri"
-                                           FontSize="11" FontWeight="Medium"
+                                           FontSize="10.8" FontWeight="Medium"
                                            Foreground="{DynamicResource StreakTextBrush}" />
                             </Border>
                         </StackPanel>
 
                         <Border Grid.Column="1" Background="Transparent" />
 
-                        <!-- Right Window Controls -->
-                        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                            <Button x:Name="PinModeButton"
-                                    Style="{StaticResource GhostButtonStyle}"
-                                    Content="Masaüstü"
-                                    ToolTip="Pencere modu (Masaüstüne Sabit / Her Zaman Üstte / Normal)"
-                                    Click="PinModeButton_Click"
-                                    Margin="0,0,2,0" />
+                        <!-- Right Controls: App Controls Group | Subtle Vertical Divider | Standard Windows 11 Caption Trio -->
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Stretch">
 
-                            <Button x:Name="CompactToggleButton"
-                                    Style="{StaticResource GhostButtonStyle}"
-                                    Content="Kompakt"
-                                    ToolTip="Kompakt widget / Takvim görünümü arasında geç"
-                                    Click="CompactToggleButton_Click"
-                                    Margin="0,0,2,0" />
+                            <!-- App Controls (Left Group) -->
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button x:Name="PinModeButton"
+                                        Style="{StaticResource TitleBarActionButtonStyle}"
+                                        Content="Masaüstü"
+                                        ToolTip="Pencere modu (Masaüstüne Sabit / Her Zaman Üstte / Normal)"
+                                        Click="PinModeButton_Click"
+                                        Margin="0,0,2,0" />
 
-                            <Button x:Name="ThemeToggleButton"
-                                    Style="{StaticResource GhostButtonStyle}"
-                                    Content="☀"
-                                    FontSize="13.5"
-                                    ToolTip="Tema değiştir (Discord Grisi / Yumuşak Açık)"
-                                    Click="ThemeToggleButton_Click"
-                                    Margin="0,0,2,0" />
+                                <Button x:Name="CompactToggleButton"
+                                        Style="{StaticResource TitleBarActionButtonStyle}"
+                                        Content="Kompakt"
+                                        ToolTip="Normal / Kompakt görünüm arasında geç"
+                                        Click="CompactToggleButton_Click"
+                                        Margin="0,0,4,0" />
 
-                            <Button x:Name="FullscreenButton"
-                                    Style="{StaticResource GhostButtonStyle}"
-                                    Content="▢"
-                                    FontSize="13"
-                                    ToolTip="Tam ekran yap / Eski boyuta dön (F11)"
-                                    Click="FullscreenButton_Click"
-                                    Margin="0,0,2,0" />
+                                <!-- Theme Toggle (Distinct Crisp Sun / Crescent Moon Vector) -->
+                                <Button x:Name="ThemeToggleButton"
+                                        Style="{StaticResource TitleBarActionButtonStyle}"
+                                        Width="32" Padding="0"
+                                        ToolTip="Tema Değiştir"
+                                        Click="ThemeToggleButton_Click"
+                                        Margin="0,0,2,0">
+                                    <Grid Width="16" Height="16">
+                                        <!-- Crisp Sun (distinct thin rays + solid small center) -->
+                                        <Canvas x:Name="ThemeSunIcon" Width="16" Height="16">
+                                            <Ellipse Width="6" Height="6" Canvas.Left="5" Canvas.Top="5"
+                                                     Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                                            <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                                  StrokeThickness="1.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                                  Data="M 8,1.2 L 8,3.2 M 8,12.8 L 8,14.8 M 1.2,8 L 3.2,8 M 12.8,8 L 14.8,8 M 3.2,3.2 L 4.6,4.6 M 11.4,11.4 L 12.8,12.8 M 12.8,3.2 L 11.4,4.6 M 4.6,11.4 L 3.2,12.8" />
+                                        </Canvas>
+                                        <!-- Crisp Crescent Moon -->
+                                        <Path x:Name="ThemeMoonIcon"
+                                              Visibility="Collapsed"
+                                              Width="14" Height="14" Stretch="Uniform"
+                                              Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                              Data="M 12.5,9.5 A 6.2,6.2 0 1 1 6.5,1.5 A 4.8,4.8 0 0 0 12.5,9.5 Z" />
+                                    </Grid>
+                                </Button>
 
-                            <Button x:Name="SettingsButton"
-                                    Style="{StaticResource GhostButtonStyle}"
-                                    Content="⚙"
-                                    FontSize="13.5"
-                                    ToolTip="Ayarlar (Tema, Şeffaflık, Otomatik Başlatma)"
-                                    Click="SettingsButton_Click"
-                                    Margin="0,0,2,0" />
-
-                            <Button Style="{StaticResource GhostButtonStyle}"
-                                    Content="—"
-                                    ToolTip="Sistem tepsisine küçült (arka planda çalışmaya devam eder)"
-                                    Click="HideToTrayButton_Click"
-                                    Margin="0,0,1,0" />
-
-                            <Button Style="{StaticResource GhostButtonStyle}"
-                                    Content="✕"
-                                    ToolTip="Kapat"
-                                    Click="CloseWindowButton_Click" />
-                        </StackPanel>
-                    </Grid>
-                </Border>
-
-                <!-- ================= ROW 1: TOP NAVIGATION TABS BAR ================= -->
-                <Border Grid.Row="1"
-                        Background="{DynamicResource HeaderBgBrush}"
-                        BorderBrush="{DynamicResource BorderBrushSoft}"
-                        BorderThickness="0,0,0,1"
-                        Padding="16,6">
-                    <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
-                        <StackPanel x:Name="TopTabsPanel" Orientation="Horizontal" VerticalAlignment="Center" />
-                    </ScrollViewer>
-                </Border>
-
-                <!-- ================= ROW 2: RPG XP & DAY SCORE STRIP ================= -->
-                <Border Grid.Row="2"
-                        Background="{DynamicResource PanelBgBrush}"
-                        BorderBrush="{DynamicResource BorderBrushSoft}"
-                        BorderThickness="0,0,0,1"
-                        Padding="16,10">
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="18" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-
-                        <!-- XP Progress -->
-                        <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                            <Grid Margin="0,0,0,5">
-                                <TextBlock x:Name="XpSummaryText" Text="0 XP  ·  Sonraki seviyeye 150 XP"
-                                           FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" />
-                                <TextBlock x:Name="XpNextText" Text="0 / 150 XP"
-                                           FontSize="11" Foreground="{DynamicResource TextMutedBrush}"
-                                           HorizontalAlignment="Right" />
-                            </Grid>
-                            <Border Height="6" CornerRadius="3" Background="{DynamicResource TrackBgBrush}" ClipToBounds="True">
-                                <Border x:Name="XpBarFill" HorizontalAlignment="Left" Width="0" CornerRadius="3">
-                                    <Border.Background>
-                                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
-                                            <GradientStop Color="#8B5CF6" Offset="0" />
-                                            <GradientStop Color="#7C3AED" Offset="1" />
-                                        </LinearGradientBrush>
-                                    </Border.Background>
-                                </Border>
-                            </Border>
-                        </StackPanel>
-
-                        <!-- Context Summary Box (Selected Day OR Active Roadmap Tab) -->
-                        <Border Grid.Column="2"
-                                Background="{DynamicResource SubtleSurfaceBrush}"
-                                BorderBrush="{DynamicResource BorderBrushSoft}"
-                                BorderThickness="1"
-                                CornerRadius="10"
-                                Padding="12,6"
-                                MinWidth="156">
-                            <StackPanel>
-                                <Grid>
-                                    <TextBlock x:Name="DayScoreLabelText" Text="Bugün"
-                                               FontSize="10.5" Foreground="{DynamicResource TextMutedBrush}" />
-                                    <TextBlock x:Name="DayPercentText" Text="%0"
-                                               FontSize="11.5" FontWeight="SemiBold"
-                                               Foreground="{DynamicResource AccentTextBrush}"
-                                               HorizontalAlignment="Right" />
-                                </Grid>
-                                <TextBlock x:Name="DayPointsText" Text="0 / 0 puan"
-                                           FontSize="12.5" FontWeight="SemiBold"
-                                           Foreground="{DynamicResource TextPrimaryBrush}"
-                                           Margin="0,1,0,5" />
-                                <Border Height="4" CornerRadius="2" Background="{DynamicResource TrackBgBrush}" ClipToBounds="True">
-                                    <Border x:Name="DayBarFill" HorizontalAlignment="Left" Width="0" CornerRadius="2"
-                                            Background="{DynamicResource AccentBrush}" />
-                                </Border>
+                                <!-- Settings (High-Contrast 8-Tooth Solid Gear Vector) -->
+                                <Button x:Name="SettingsButton"
+                                        Style="{StaticResource TitleBarActionButtonStyle}"
+                                        Width="32" Padding="0"
+                                        ToolTip="Ayarlar"
+                                        Click="SettingsButton_Click">
+                                    <Path Width="15" Height="15" Stretch="Uniform"
+                                          Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                          Data="F0 M 10.2,1.5 L 13.8,1.5 L 14.3,4.1 A 7.8,7.8 0 0 1 16.5,5.0 L 18.8,3.5 L 21.3,6.0 L 19.8,8.3 A 7.8,7.8 0 0 1 20.7,10.5 L 23.3,11.0 L 23.3,14.6 L 20.7,15.1 A 7.8,7.8 0 0 1 19.8,17.3 L 21.3,19.6 L 18.8,22.1 L 16.5,20.6 A 7.8,7.8 0 0 1 14.3,21.5 L 13.8,24.1 L 10.2,24.1 L 9.7,21.5 A 7.8,7.8 0 0 1 7.5,20.6 L 5.2,22.1 L 2.7,19.6 L 4.2,17.3 A 7.8,7.8 0 0 1 3.3,15.1 L 0.7,14.6 L 0.7,11.0 L 3.3,10.5 A 7.8,7.8 0 0 1 4.2,8.3 L 2.7,6.0 L 5.2,3.5 L 7.5,5.0 A 7.8,7.8 0 0 1 9.7,4.1 Z M 12.0,8.6 A 4.2,4.2 0 1 0 12.0,17.0 A 4.2,4.2 0 1 0 12.0,8.6 Z" />
+                                </Button>
                             </StackPanel>
-                        </Border>
+
+                            <!-- Subtle 1px Vertical Divider -->
+                            <Border Width="1" Height="16"
+                                    Background="#333333"
+                                    Margin="10,0,6,0"
+                                    VerticalAlignment="Center" />
+
+                            <!-- Standard Windows 11 Caption Trio (Minimize | Maximize/Restore | Close — 46x36 each) -->
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Stretch">
+                                <Button Style="{StaticResource WindowCaptionButtonStyle}"
+                                        ToolTip="Küçült"
+                                        Click="HideToTrayButton_Click">
+                                    <Path Width="10" Height="10"
+                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                          StrokeThickness="1.1"
+                                          Data="M 0,5 L 10,5" />
+                                </Button>
+
+                                <Button x:Name="FullscreenButton"
+                                        Style="{StaticResource WindowCaptionButtonStyle}"
+                                        ToolTip="Ekranı Kapla"
+                                        Click="FullscreenButton_Click">
+                                    <Grid Width="10" Height="10">
+                                        <!-- Maximize Single Square -->
+                                        <Rectangle x:Name="MaximizeIcon" Width="10" Height="10"
+                                                   Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                                   StrokeThickness="1.1" Fill="Transparent" />
+                                        <!-- Restore Overlapping Squares -->
+                                        <Path x:Name="RestoreIcon" Visibility="Collapsed"
+                                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                              StrokeThickness="1.1" Fill="Transparent"
+                                              Data="M 0.5,2.5 L 7.5,2.5 L 7.5,9.5 L 0.5,9.5 Z M 2.5,2.5 L 2.5,0.5 L 9.5,0.5 L 9.5,7.5 L 7.5,7.5" />
+                                    </Grid>
+                                </Button>
+
+                                <Button Style="{StaticResource WindowCloseButtonStyle}"
+                                        ToolTip="Kapat"
+                                        Click="CloseWindowButton_Click">
+                                    <Path Width="10" Height="10"
+                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                          StrokeThickness="1.1"
+                                          Data="M 0.5,0.5 L 9.5,9.5 M 9.5,0.5 L 0.5,9.5" />
+                                </Button>
+                            </StackPanel>
+                        </StackPanel>
                     </Grid>
                 </Border>
 
-                <!-- ================= ROW 3A: CALENDAR + TASKS + HABITS VIEW ================= -->
-                <Grid x:Name="CalendarMainView" Grid.Row="3" Margin="14,12,14,14">
+                <!-- ================= ROW 1..3: APPLE HIG NAVIGATION SPLIT VIEW ================= -->
+                <Grid x:Name="AppleShellGrid" Grid.Row="1" Grid.RowSpan="3">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition x:Name="CalendarColumn" Width="320" />
-                        <ColumnDefinition x:Name="ColumnSpacer" Width="16" />
+                        <ColumnDefinition x:Name="SidebarColumn" Width="222" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
 
-                    <!-- LEFT PANEL: AIRY MINIMALIST CALENDAR -->
-                    <Border x:Name="CalendarPanel"
+                    <!-- LEFT SIDEBAR (macOS NavigationSplitView) -->
+                    <Border x:Name="AppleSidebar"
                             Grid.Column="0"
-                            Background="{DynamicResource PanelBgBrush}"
+                            Background="{DynamicResource SidebarBgBrush}"
                             BorderBrush="{DynamicResource BorderBrushSoft}"
-                            BorderThickness="1"
-                            CornerRadius="14"
-                            Padding="16,14">
+                            BorderThickness="0,0,1,0"
+                            Padding="10,12,10,10">
                         <Grid>
                             <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="*" />
                                 <RowDefinition Height="Auto" />
                             </Grid.RowDefinitions>
 
-                            <!-- Row 0: 'Bugüne Dön' + Purple Circle '+' -->
-                            <Grid Grid.Row="0" Margin="0,0,0,12">
-                                <Button Style="{StaticResource GhostButtonStyle}"
-                                        Content="Bugüne Dön"
-                                        FontSize="11.5"
-                                        Foreground="{DynamicResource AccentTextBrush}"
-                                        HorizontalAlignment="Left"
-                                        VerticalAlignment="Center"
-                                        Click="JumpToday_Click" />
+                            <!-- Spotlight-style Quick Add / Search Pill -->
+                            <Button Grid.Row="0"
+                                    Style="{StaticResource GhostButtonStyle}"
+                                    Padding="0"
+                                    Margin="0,0,0,10"
+                                    HorizontalContentAlignment="Stretch"
+                                    ToolTip="Hızlı görev / etkinlik ekle (Ctrl+K)"
+                                    Click="QuickFocusAddTask_Click">
+                                <Border Background="{DynamicResource InputBgBrush}"
+                                        BorderBrush="{DynamicResource BorderBrushMain}"
+                                        BorderThickness="1"
+                                        CornerRadius="8"
+                                        Padding="9,6">
+                                    <Grid>
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Path Width="12" Height="12" Stretch="Uniform"
+                                                  Stroke="{DynamicResource TextMutedBrush}" StrokeThickness="1.7"
+                                                  Margin="0,0,7,0" VerticalAlignment="Center"
+                                                  Data="M 11,11 m -7,0 a 7,7 0 1,0 14,0 a 7,7 0 1,0 -14,0 M 20,20 L 16.2,16.2" />
+                                            <TextBlock Text="Hızlı ekle…" FontSize="11.5" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                        <TextBlock Text="Ctrl+K" FontSize="10" Foreground="{DynamicResource TextMutedBrush}"
+                                                   Opacity="0.75" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                    </Grid>
+                                </Border>
+                            </Button>
 
-                                <Button Style="{StaticResource CircleAddButtonStyle}"
-                                        Content="+"
-                                        HorizontalAlignment="Right"
-                                        ToolTip="Seçili güne hızlı event/görev ekle"
+                            <!-- Scrollable Navigation List -->
+                            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                <StackPanel>
+                                    <TextBlock Text="GÖRÜNÜMLER" FontSize="9.8" FontWeight="Bold"
+                                               Foreground="{DynamicResource TextMutedBrush}" Margin="9,0,0,5" />
+
+                                    <!-- 1. Bugün & Takvim -->
+                                    <Button x:Name="SidebarNavTodayBtn" Style="{StaticResource SidebarNavButtonStyle}" Tag="Active"
+                                            Click="SidebarNavToday_Click">
+                                        <Grid>
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Border Width="22" Height="22" CornerRadius="6" Background="#240A84FF" Margin="0,0,9,0">
+                                                    <Path Width="12" Height="12" Stretch="Uniform" Stroke="#0A84FF" StrokeThickness="1.7"
+                                                          HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                          Data="M 3,5 L 21,5 L 21,21 L 3,21 Z M 3,10 L 21,10 M 8,2 L 8,6 M 16,2 L 16,6" />
+                                                </Border>
+                                                <TextBlock Text="Bugün &amp; Takvim" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                            <Border x:Name="SidebarTodayCountBadge" Visibility="Collapsed"
+                                                    Background="{DynamicResource SubtleSurfaceBrush}" CornerRadius="6"
+                                                    Padding="6,1" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                                <TextBlock x:Name="SidebarTodayCountText" Text="0" FontSize="10" FontWeight="SemiBold"
+                                                           Foreground="{DynamicResource TextSecondaryBrush}" />
+                                            </Border>
+                                        </Grid>
+                                    </Button>
+
+                                    <!-- 2. Ders Programı -->
+                                    <Button x:Name="SidebarNavTimetableBtn" Style="{StaticResource SidebarNavButtonStyle}"
+                                            ToolTip="Haftalık ders programı ve yoklama ELO'ları"
+                                            Click="OpenTimetable_Click">
+                                        <Grid>
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Border Width="22" Height="22" CornerRadius="6" Background="#24BF5AF2" Margin="0,0,9,0">
+                                                    <Path Width="12" Height="12" Stretch="Uniform" Stroke="#BF5AF2" StrokeThickness="1.7"
+                                                          HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                          Data="M 4,6 L 20,6 M 4,12 L 20,12 M 4,18 L 14,18" />
+                                                </Border>
+                                                <TextBlock Text="Ders Programı" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                            <TextBlock x:Name="SidebarTimetableStatText" Text="" FontSize="10" FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource TextMutedBrush}"
+                                                       HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                        </Grid>
+                                    </Button>
+
+                                    <!-- 3. Odak (Pomodoro) -->
+                                    <Button x:Name="PomodoroHeaderButton" Style="{StaticResource SidebarNavButtonStyle}"
+                                            ToolTip="Pomodoro odak zamanlayıcısını aç"
+                                            Click="OpenPomodoro_Click">
+                                        <Grid>
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Border Width="22" Height="22" CornerRadius="6" Background="#24FF9F0A" Margin="0,0,9,0">
+                                                    <Path Width="12" Height="12" Stretch="Uniform" Stroke="#FF9F0A" StrokeThickness="1.7"
+                                                          HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                          Data="M 12,13 m -8,0 a 8,8 0 1,0 16,0 a 8,8 0 1,0 -16,0 M 12,9 L 12,13 L 15,15 M 9,2 L 15,2" />
+                                                </Border>
+                                                <TextBlock Text="Odak (Pomodoro)" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                            <Border x:Name="PomodoroLiveBadge"
+                                                    Visibility="Collapsed"
+                                                    Background="#FF9F0A"
+                                                    CornerRadius="6"
+                                                    Padding="6,1"
+                                                    HorizontalAlignment="Right"
+                                                    VerticalAlignment="Center">
+                                                <TextBlock x:Name="PomodoroLiveTimeText"
+                                                           Text="45:00"
+                                                           FontSize="9.8"
+                                                           FontWeight="Bold"
+                                                           Foreground="#111214" />
+                                            </Border>
+                                        </Grid>
+                                    </Button>
+
+                                    <!-- 4. Limitler & Öz Kontrol (Bağımlılıklar) -->
+                                    <Button x:Name="SidebarNavAddictionsBtn" Style="{StaticResource SidebarNavButtonStyle}"
+                                            ToolTip="Sigara, Alkol, Öz Kontrol ve Ekran Süresi takibi (+ELO / -ELO)"
+                                            Click="OpenAddictions_Click">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Border Width="22" Height="22" CornerRadius="6" Background="#2430D158" Margin="0,0,9,0">
+                                                <Path Width="12" Height="12" Stretch="Uniform" Stroke="#30D158" StrokeThickness="1.7"
+                                                      HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                      Data="M 12,2 L 20,5.5 L 20,11.5 C 20,16.5 16.5,20.5 12,22 C 7.5,20.5 4,16.5 4,11.5 L 4,5.5 Z" />
+                                            </Border>
+                                            <TextBlock Text="Limitler &amp; Öz Kontrol" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
+
+                                    <!-- 5. FACEIT & Profil -->
+                                    <Button x:Name="SidebarNavProfileBtn" Style="{StaticResource SidebarNavButtonStyle}"
+                                            ToolTip="FACEIT ELO, W/L Formu, Haftalık Odak ve Aktivite Matrisi"
+                                            Click="OpenProfile_Click">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Border Width="22" Height="22" CornerRadius="6" Background="#24FF453A" Margin="0,0,9,0">
+                                                <Path Width="12" Height="12" Stretch="Uniform" Stroke="#FF453A" StrokeThickness="1.7"
+                                                      HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                      Data="M 12,2 L 15,8.5 L 22,9.3 L 17,14.2 L 18.2,21 L 12,17.8 L 5.8,21 L 7,14.2 L 2,9.3 L 9,8.5 Z" />
+                                            </Border>
+                                            <TextBlock Text="FACEIT &amp; Profil" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
+
+                                    <Border Height="1" Background="{DynamicResource BorderBrushSoft}" Margin="8,9,8,9" />
+                                    <TextBlock Text="OTOMASYON &amp; SENKRON" FontSize="9.8" FontWeight="Bold"
+                                               Foreground="{DynamicResource TextMutedBrush}" Margin="9,0,0,5" />
+
+                                    <!-- 6. Mailden Yakalananlar -->
+                                    <Button x:Name="SidebarNavMailBtn" Style="{StaticResource SidebarNavButtonStyle}"
+                                            Click="SidebarNavMail_Click">
+                                        <Grid>
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Border Width="22" Height="22" CornerRadius="6" Background="#245E5CE6" Margin="0,0,9,0">
+                                                    <Path Width="12" Height="12" Stretch="Uniform" Stroke="#818CF8" StrokeThickness="1.7"
+                                                          HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                          Data="M 3,5 L 21,5 L 21,19 L 3,19 Z M 3,7 L 12,13 L 21,7" />
+                                                </Border>
+                                                <TextBlock Text="Mailden Yakalananlar" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                            <Border x:Name="SidebarMailBadge" Visibility="Collapsed"
+                                                    Background="{DynamicResource AccentBrush}" CornerRadius="6"
+                                                    Padding="6,1" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                                <TextBlock x:Name="SidebarMailBadgeText" Text="0" FontSize="9.8" FontWeight="Bold" Foreground="#FFFFFF" />
+                                            </Border>
+                                        </Grid>
+                                    </Button>
+
+                                    <!-- 7. Google Senkron -->
+                                    <Button x:Name="SidebarNavGoogleBtn" Style="{StaticResource SidebarNavButtonStyle}"
+                                            Click="SidebarNavGoogle_Click">
+                                        <Grid>
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Border Width="22" Height="22" CornerRadius="6" Background="#2432ADE6" Margin="0,0,9,0">
+                                                    <Path Width="12" Height="12" Stretch="Uniform" Stroke="#38BDF8" StrokeThickness="1.7"
+                                                          HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                          Data="M 4,12 A 8,8 0 0,1 18,6.5 M 20,12 A 8,8 0 0,1 6,17.5 M 18,3 L 18,7 L 14,7 M 6,21 L 6,17 L 10,17" />
+                                                </Border>
+                                                <TextBlock Text="Google Senkron" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                            <Border x:Name="SidebarGoogleBadge" Visibility="Collapsed"
+                                                    Background="{DynamicResource SubtleSurfaceBrush}" CornerRadius="6"
+                                                    Padding="6,1" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                                <TextBlock x:Name="SidebarGoogleBadgeText" Text="!" FontSize="9.8" FontWeight="Bold"
+                                                           Foreground="{DynamicResource TextSecondaryBrush}" />
+                                            </Border>
+                                        </Grid>
+                                    </Button>
+
+                                    <Border Height="1" Background="{DynamicResource BorderBrushSoft}" Margin="8,9,8,9" />
+                                    <TextBlock Text="YOL HARİTASI" FontSize="9.8" FontWeight="Bold"
+                                               Foreground="{DynamicResource TextMutedBrush}" Margin="9,0,0,5" />
+
+                                    <!-- Dynamic Roadmap Tabs + '+ Yeni Sekme' -->
+                                    <StackPanel x:Name="TopTabsPanel" Orientation="Vertical" />
+                                </StackPanel>
+                            </ScrollViewer>
+
+                            <!-- Sidebar Footer: Connected Devices + Mini FACEIT Profile -->
+                            <StackPanel Grid.Row="2" Margin="0,8,0,0">
+                                <Border Background="{DynamicResource SubtleSurfaceBrush}"
+                                        BorderBrush="{DynamicResource BorderBrushSoft}"
+                                        BorderThickness="1"
+                                        CornerRadius="10"
+                                        Padding="9,7"
+                                        Margin="0,0,0,7">
+                                    <StackPanel>
+                                        <Grid Margin="0,0,0,4" Cursor="Hand" MouseLeftButtonDown="SidebarUsbStatus_MouseDown"
+                                              ToolTip="ESP-32S Dijital Kimlik Kartı ayarlarını aç">
+                                            <TextBlock Text="ESP-32S Kimlik" FontSize="10.5" FontWeight="Medium"
+                                                       Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                                <Ellipse x:Name="SidebarUsbDot" Width="6.5" Height="6.5" Fill="#71717A" Margin="0,0,4,0" VerticalAlignment="Center" />
+                                                <TextBlock x:Name="SidebarUsbStatusText" Text="Kapalı" FontSize="10" FontWeight="SemiBold"
+                                                           Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Grid>
+                                        <Grid Cursor="Hand" MouseLeftButtonDown="SidebarGoogleStatus_MouseDown"
+                                              ToolTip="Google Takvim &amp; Görevler ekranını aç">
+                                            <TextBlock Text="Google Takvim" FontSize="10.5" FontWeight="Medium"
+                                                       Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                                            <TextBlock x:Name="SidebarGoogleStatusText" Text="Bağlı Değil" FontSize="10" FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                        </Grid>
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- Mini FACEIT Profile Card -->
+                                <Border Background="{DynamicResource SubtleSurfaceBrush}"
+                                        BorderBrush="{DynamicResource BorderBrushSoft}"
+                                        BorderThickness="1"
+                                        CornerRadius="10"
+                                        Padding="8,7"
+                                        Cursor="Hand"
+                                        ToolTip="FACEIT Profil &amp; İstatistikler"
+                                        MouseLeftButtonDown="OpenProfileBadge_MouseLeftButtonDown">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="9" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <Border x:Name="SidebarFaceitBadgeHost" Grid.Column="0" Width="34" Height="34" VerticalAlignment="Center" />
+                                        <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                            <TextBlock x:Name="SidebarUserNameText" Text="RotaElo" FontSize="11.5" FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock x:Name="SidebarEloSummaryText" Text="1,000 ELO · Lvl 4" FontSize="10.5" FontWeight="Bold"
+                                                       Foreground="#EAB308" TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <!-- RIGHT DETAIL AREA (Apple Unified Toolbar + Main View) -->
+                    <Grid x:Name="AppleMainContentGrid" Grid.Column="1">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+
+                        <!-- Apple Unified Top Toolbar -->
+                        <Border Grid.Row="0"
+                                Background="{DynamicResource HeaderBgBrush}"
+                                BorderBrush="{DynamicResource BorderBrushSoft}"
+                                BorderThickness="0,0,0,1"
+                                Padding="16,10">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="16" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="12" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="10" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+
+                                <!-- Active View Title & Subtitle -->
+                                <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                    <TextBlock x:Name="AppleToolbarTitleText" Text="Bugün"
+                                               FontSize="16" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource TextPrimaryBrush}" />
+                                    <TextBlock x:Name="AppleToolbarSubtitleText" Text="18 Aralık 2026"
+                                               FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"
+                                               Margin="0,1,0,0" />
+                                </StackPanel>
+
+                                <!-- FACEIT ELO Progress Widget (Apple Fitness Ring + Bar) -->
+                                <Border Grid.Column="2"
+                                        Background="{DynamicResource SubtleSurfaceBrush}"
+                                        BorderBrush="{DynamicResource BorderBrushSoft}"
+                                        BorderThickness="1"
+                                        CornerRadius="10"
+                                        Padding="10,6"
+                                        Cursor="Hand"
+                                        ToolTip="FACEIT Elo &amp; Profil detaylarını aç"
+                                        MouseLeftButtonDown="OpenProfileBadge_MouseLeftButtonDown">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="10" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+
+                                        <Border x:Name="MainFaceitBadgeHost" Grid.Column="0" Width="34" Height="34" VerticalAlignment="Center" />
+
+                                        <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                            <Grid Margin="0,0,0,4">
+                                                <TextBlock x:Name="XpSummaryText" Text="1,000 ELO  ·  Level 4"
+                                                           FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                                <TextBlock x:Name="XpNextText" Text="51 ELO → Lvl 5"
+                                                           FontSize="10.8" FontWeight="SemiBold" Foreground="#EAB308"
+                                                           HorizontalAlignment="Right" />
+                                            </Grid>
+                                            <Border Height="6" CornerRadius="3" Background="{DynamicResource TrackBgBrush}" ClipToBounds="True">
+                                                <Border x:Name="XpBarFill" HorizontalAlignment="Left" Width="0" CornerRadius="3"
+                                                        Background="#EAB308" />
+                                            </Border>
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+
+                                <!-- Context Summary Box (Selected Day OR Active Roadmap Tab) -->
+                                <Border Grid.Column="4"
+                                        Background="{DynamicResource SubtleSurfaceBrush}"
+                                        BorderBrush="{DynamicResource BorderBrushSoft}"
+                                        BorderThickness="1"
+                                        CornerRadius="10"
+                                        Padding="11,5"
+                                        MinWidth="148">
+                                    <StackPanel VerticalAlignment="Center">
+                                        <Grid>
+                                            <TextBlock x:Name="DayScoreLabelText" Text="Bugün"
+                                                       FontSize="10" Foreground="{DynamicResource TextMutedBrush}" />
+                                            <TextBlock x:Name="DayPercentText" Text="%0"
+                                                       FontSize="11" FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource AccentTextBrush}"
+                                                       HorizontalAlignment="Right" />
+                                        </Grid>
+                                        <TextBlock x:Name="DayPointsText" Text="0 / 0 ELO"
+                                                   FontSize="12" FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource TextPrimaryBrush}"
+                                                   Margin="0,1,0,4" />
+                                        <Border Height="4" CornerRadius="2" Background="{DynamicResource TrackBgBrush}" ClipToBounds="True">
+                                            <Border x:Name="DayBarFill" HorizontalAlignment="Left" Width="0" CornerRadius="2"
+                                                    Background="{DynamicResource AccentBrush}" />
+                                        </Border>
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- Apple Blue Primary '+ Yeni Görev' CTA -->
+                                <Button Grid.Column="6"
+                                        Style="{StaticResource PrimaryButtonStyle}"
+                                        Content="+ Yeni Görev"
+                                        Padding="12,8"
+                                        VerticalAlignment="Center"
+                                        ToolTip="Seçili güne hızlı görev / etkinlik ekle (Ctrl+K)"
                                         Click="QuickFocusAddTask_Click" />
                             </Grid>
+                        </Border>
+
+                        <!-- ================= ROW 1A: CALENDAR + TASKS + HABITS VIEW ================= -->
+                        <Grid x:Name="CalendarMainView" Grid.Row="1" Margin="14,12,14,14">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition x:Name="CalendarColumn" Width="300" MinWidth="260" />
+                                <ColumnDefinition x:Name="ColumnSpacer" Width="12" />
+                                <ColumnDefinition x:Name="RightPanelColumn" Width="*" MinWidth="380" />
+                            </Grid.ColumnDefinitions>
+
+                            <!-- LEFT PANEL: AIRY MINIMALIST CALENDAR -->
+                            <Border x:Name="CalendarPanel"
+                                    Grid.Column="0"
+                                    Background="{DynamicResource PanelBgBrush}"
+                                    BorderBrush="{DynamicResource BorderBrushSoft}"
+                                    BorderThickness="1"
+                                    CornerRadius="14"
+                                    Padding="16,14">
+                                <Grid>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="*" />
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
+
+                                    <!-- Row 0: Clean Apple Calendar Header ('Bugüne Dön' + Blue Circle '+') -->
+                                    <Grid Grid.Row="0" Margin="0,0,0,12">
+                                        <Button Style="{StaticResource GhostButtonStyle}"
+                                                Content="Bugüne Dön"
+                                                FontSize="11.5"
+                                                FontWeight="SemiBold"
+                                                Padding="8,4"
+                                                Foreground="{DynamicResource AccentTextBrush}"
+                                                HorizontalAlignment="Left"
+                                                VerticalAlignment="Center"
+                                                Click="JumpToday_Click" />
+
+                                        <Button Style="{StaticResource CircleAddButtonStyle}"
+                                                Content="+"
+                                                HorizontalAlignment="Right"
+                                                VerticalAlignment="Center"
+                                                ToolTip="Seçili güne hızlı event/görev ekle"
+                                                Click="QuickFocusAddTask_Click" />
+                                    </Grid>
 
                             <!-- Row 1: 3-Month Horizontal Navigation -->
                             <Grid Grid.Row="1" Margin="0,0,0,14">
@@ -324,7 +676,7 @@
                                 <Border Height="1" Background="{DynamicResource BorderBrushSoft}" Margin="0,0,0,10" />
                                 <UniformGrid Columns="3">
                                     <StackPanel HorizontalAlignment="Center">
-                                        <TextBlock Text="BU AY XP" FontSize="9.5" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center" />
+                                        <TextBlock Text="BU AY ELO" FontSize="9.5" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center" />
                                         <TextBlock x:Name="MonthXpText" Text="+0" FontSize="14.5" FontWeight="SemiBold"
                                                    Foreground="{DynamicResource AccentTextBrush}" HorizontalAlignment="Center" Margin="0,2,0,0" />
                                     </StackPanel>
@@ -342,6 +694,16 @@
                             </StackPanel>
                         </Grid>
                     </Border>
+
+                    <!-- DRAGGABLE VERTICAL SPLITTER -->
+                    <GridSplitter x:Name="MainGridSplitter"
+                                  Grid.Column="1"
+                                  Style="{StaticResource SubtleVerticalSplitterStyle}"
+                                  ResizeDirection="Columns"
+                                  ResizeBehavior="PreviousAndNext"
+                                  ShowsPreview="False"
+                                  ToolTip="Panel genişliğini sürükleyerek ayarla"
+                                  DragCompleted="MainGridSplitter_DragCompleted" />
 
                     <!-- RIGHT PANEL: DAY EVENTS + DAILY HABITS -->
                     <Border Grid.Column="2"
@@ -427,13 +789,13 @@
                                                              Style="{StaticResource PriorityPillStyle}"
                                                              Content="Anımsatıcı (Event)"
                                                              Padding="8,3" Margin="0,0,5,0"
-                                                             ToolTip="Sınav, toplantı, önemli tarih — tik ve XP olmaz, günlük yüzdeyi etkilemez"
+                                                             ToolTip="Sınav, toplantı, önemli tarih — tik ve ELO olmaz, günlük yüzdeyi etkilemez"
                                                              Checked="NewEntryKind_Changed" />
                                                 <RadioButton x:Name="NewKindBonus" GroupName="NewEntryKind"
                                                              Style="{StaticResource PriorityPillStyle}"
-                                                             Content="Opsiyonel Bonus (+50 XP)"
+                                                             Content="Opsiyonel Bonus (+50 ELO)"
                                                              Padding="8,3"
-                                                             ToolTip="Kulüp/seminer etkinliği — katılmazsan yüzde düşmez, katılırsan +50 Bonus XP"
+                                                             ToolTip="Kulüp/seminer etkinliği — katılmazsan yüzde düşmez, katılırsan +50 Bonus ELO"
                                                              Checked="NewEntryKind_Changed" />
                                             </WrapPanel>
 
@@ -663,18 +1025,37 @@
                                                     </RadioButton>
                                                 </StackPanel>
 
-                                                <!-- Custom Unlimited XP -->
+                                                <!-- Custom Per-Step XP & Daily Target Count -->
                                                 <StackPanel x:Name="NewTaskXpGroup" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,10,0">
-                                                    <TextBlock Text="XP:" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"
+                                                    <TextBlock Text="ELO:" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"
                                                                VerticalAlignment="Center" Margin="0,0,5,0" />
                                                     <TextBox x:Name="NewTaskPointsBox"
                                                              Style="{StaticResource CleanTextBoxStyle}"
                                                              Text="50"
-                                                             Width="56"
+                                                             Width="54"
                                                              Padding="4,3"
                                                              HorizontalContentAlignment="Center"
                                                              MaxLength="6"
-                                                             ToolTip="İstediğin miktarda XP (ör. 50, 150, 500)" />
+                                                             TextChanged="NewTaskTargetOrXp_TextChanged"
+                                                             ToolTip="Adım başı ELO miktarı (ör. 30, 50, 150)" />
+                                                    <TextBlock Text="Hedef:" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"
+                                                               VerticalAlignment="Center" Margin="8,0,5,0" />
+                                                    <TextBox x:Name="NewTaskTargetCountBox"
+                                                             Style="{StaticResource CleanTextBoxStyle}"
+                                                             Text="1"
+                                                             Width="38"
+                                                             Padding="4,3"
+                                                             HorizontalContentAlignment="Center"
+                                                             MaxLength="2"
+                                                             TextChanged="NewTaskTargetOrXp_TextChanged"
+                                                             ToolTip="Günlük hedef adet (1–20). 1'den büyükse kademeli +/- sayacı açılır." />
+                                                    <TextBlock x:Name="NewTaskTotalXpPreviewText"
+                                                               Text=""
+                                                               FontSize="10.5"
+                                                               Foreground="{DynamicResource AccentTextBrush}"
+                                                               VerticalAlignment="Center"
+                                                               Margin="6,0,0,0"
+                                                               Visibility="Collapsed" />
                                                 </StackPanel>
 
                                                 <!-- Custom Event Color Picker Swatches -->
@@ -845,15 +1226,35 @@
                                                 </RadioButton>
 
                                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                    <TextBlock Text="XP:" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"
+                                                    <TextBlock Text="ELO:" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"
                                                                VerticalAlignment="Center" Margin="0,0,5,0" />
                                                     <TextBox x:Name="NewHabitPointsBox"
                                                              Style="{StaticResource CleanTextBoxStyle}"
                                                              Text="50"
-                                                             Width="56"
+                                                             Width="54"
                                                              Padding="4,3"
                                                              HorizontalContentAlignment="Center"
-                                                             MaxLength="6" />
+                                                             MaxLength="6"
+                                                             TextChanged="NewHabitTargetOrXp_TextChanged"
+                                                             ToolTip="Adım başı ELO miktarı" />
+                                                    <TextBlock Text="Günlük Hedef:" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"
+                                                               VerticalAlignment="Center" Margin="9,0,5,0" />
+                                                    <TextBox x:Name="NewHabitTargetCountBox"
+                                                             Style="{StaticResource CleanTextBoxStyle}"
+                                                             Text="1"
+                                                             Width="38"
+                                                             Padding="4,3"
+                                                             HorizontalContentAlignment="Center"
+                                                             MaxLength="2"
+                                                             TextChanged="NewHabitTargetOrXp_TextChanged"
+                                                             ToolTip="Günde kaç kez yapılacak (1–20, ör. Diş fırçala = 3)" />
+                                                    <TextBlock x:Name="NewHabitTotalXpPreviewText"
+                                                               Text=""
+                                                               FontSize="10.5"
+                                                               Foreground="{DynamicResource AccentTextBrush}"
+                                                               VerticalAlignment="Center"
+                                                               Margin="6,0,0,0"
+                                                               Visibility="Collapsed" />
                                                 </StackPanel>
                                             </WrapPanel>
 
@@ -877,9 +1278,9 @@
                     </Border>
                 </Grid>
 
-                <!-- ================= ROW 3B: ROADMAP / EE CHECKLIST TAB VIEW ================= -->
+                <!-- ================= ROW 1B: ROADMAP / EE CHECKLIST TAB VIEW ================= -->
                 <Border x:Name="RoadmapMainView"
-                        Grid.Row="3"
+                        Grid.Row="1"
                         Margin="14,12,14,14"
                         Background="{DynamicResource PanelBgBrush}"
                         BorderBrush="{DynamicResource BorderBrushSoft}"
@@ -1053,9 +1454,9 @@
                     </Grid>
                 </Border>
 
-                <!-- ================= ROW 3C: MAIL CAPTURED (MAİLDEN YAKALANANLAR) VIEW ================= -->
+                <!-- ================= ROW 1C: MAIL CAPTURED (MAİLDEN YAKALANANLAR) VIEW ================= -->
                 <Border x:Name="MailInboxView"
-                        Grid.Row="3"
+                        Grid.Row="1"
                         Margin="14,12,14,14"
                         Background="{DynamicResource PanelBgBrush}"
                         BorderBrush="{DynamicResource BorderBrushSoft}"
@@ -1161,28 +1562,170 @@
                     </Grid>
                 </Border>
 
-                <!-- ================= OVERLAY: LEVEL-UP TOAST ================= -->
+                <!-- ================= ROW 1D: GOOGLE SYNC (TELEFON & TAKVİM) VIEW ================= -->
+                <Border x:Name="GoogleSyncView"
+                        Grid.Row="1"
+                        Margin="14,12,14,14"
+                        Background="{DynamicResource PanelBgBrush}"
+                        BorderBrush="{DynamicResource BorderBrushSoft}"
+                        BorderThickness="1"
+                        CornerRadius="14"
+                        Padding="18,16"
+                        Visibility="Collapsed">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+
+                        <!-- Header -->
+                        <Grid Grid.Row="0" Margin="0,0,0,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="Google Takvim &amp; Görevler (Telefon Senkronizasyonu)"
+                                           FontSize="16.5" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource TextPrimaryBrush}" />
+                                <TextBlock x:Name="GoogleSyncMetaText"
+                                           Text="Bağlı Değil · Takvim: RotaElo · Görev Listesi: RotaElo"
+                                           FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}"
+                                           Margin="0,3,0,0" />
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button x:Name="SyncGoogleNowButton"
+                                        Style="{StaticResource PrimaryButtonStyle}"
+                                        Content="Şimdi Senkronize Et"
+                                        Margin="0,0,6,0"
+                                        Click="SyncGoogleNow_Click" />
+                                <Button Style="{StaticResource GhostButtonStyle}"
+                                        Content="Kurulum Sihirbazı"
+                                        Foreground="{DynamicResource AccentTextBrush}"
+                                        Margin="0,0,6,0"
+                                        Click="OpenGoogleSetupWizard_Click" />
+                                <Button Style="{StaticResource GhostButtonStyle}"
+                                        Content="Google Ayarları"
+                                        Click="OpenGoogleSettings_Click" />
+                            </StackPanel>
+                        </Grid>
+
+                        <!-- Status Banner -->
+                        <Border x:Name="GoogleSyncStatusBanner"
+                                Grid.Row="1"
+                                Background="{DynamicResource SubtleSurfaceBrush}"
+                                BorderBrush="{DynamicResource BorderBrushSoft}"
+                                BorderThickness="1"
+                                CornerRadius="10"
+                                Padding="11,8"
+                                Margin="0,0,0,12"
+                                Visibility="Collapsed">
+                            <TextBlock x:Name="GoogleSyncStatusBannerText"
+                                       FontSize="12" TextWrapping="Wrap"
+                                       Foreground="{DynamicResource TextPrimaryBrush}" />
+                        </Border>
+
+                        <!-- Content ScrollViewer -->
+                        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                            <StackPanel Margin="0,0,4,0">
+
+                                <!-- Not Connected Empty Card -->
+                                <Border x:Name="GoogleNotConnectedBox"
+                                        Background="{DynamicResource SubtleSurfaceBrush}"
+                                        BorderBrush="{DynamicResource BorderBrushSoft}"
+                                        BorderThickness="1"
+                                        CornerRadius="12" Padding="24" Margin="0,4,0,0">
+                                    <StackPanel HorizontalAlignment="Center">
+                                        <TextBlock Text="Google Takvim &amp; Görevler Henüz Bağlı Değil"
+                                                   FontSize="14" FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource TextPrimaryBrush}"
+                                                   HorizontalAlignment="Center" />
+                                        <TextBlock Text="Etkinliklerini (sınav, quiz, bonus etkinlikler) telefonundaki Google Takvim'e, günlük görevlerini ve alışkanlıklarını Google Tasks'a otomatik aktar. Telefondan tik attığın görevler RotaElo'e ELO olarak işlensin."
+                                                   FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"
+                                                   TextWrapping="Wrap" TextAlignment="Center" MaxWidth="520" Margin="0,6,0,14" />
+                                        <Button Style="{StaticResource PrimaryButtonStyle}"
+                                                Content="Kurulum Sihirbazını Başlat"
+                                                Padding="16,8" HorizontalAlignment="Center"
+                                                Click="OpenGoogleSetupWizard_Click" />
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- Connected Content -->
+                                <StackPanel x:Name="GoogleConnectedContent" Visibility="Collapsed">
+                                    <Grid Margin="0,0,0,12">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="12" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+
+                                        <!-- Upcoming Synced Events -->
+                                        <Border Grid.Column="0" Background="{DynamicResource SubtleSurfaceBrush}"
+                                                BorderBrush="{DynamicResource BorderBrushSoft}"
+                                                BorderThickness="1" CornerRadius="12" Padding="14,12">
+                                            <StackPanel>
+                                                <TextBlock Text="📅 Google Takvim (Yaklaşan Etkinlikler)"
+                                                           FontSize="12.5" FontWeight="SemiBold"
+                                                           Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8" />
+                                                <StackPanel x:Name="GoogleSyncedEventsPanel" />
+                                            </StackPanel>
+                                        </Border>
+
+                                        <!-- Synced Google Tasks -->
+                                        <Border Grid.Column="2" Background="{DynamicResource SubtleSurfaceBrush}"
+                                                BorderBrush="{DynamicResource BorderBrushSoft}"
+                                                BorderThickness="1" CornerRadius="12" Padding="14,12">
+                                            <StackPanel>
+                                                <TextBlock Text="☑ Google Tasks (Günlük Görevler &amp; Alışkanlıklar)"
+                                                           FontSize="12.5" FontWeight="SemiBold"
+                                                           Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8" />
+                                                <StackPanel x:Name="GoogleSyncedTasksPanel" />
+                                            </StackPanel>
+                                        </Border>
+                                    </Grid>
+
+                                    <!-- Recent Phone -> PC XP Sync History -->
+                                    <Border Background="{DynamicResource SubtleSurfaceBrush}"
+                                            BorderBrush="{DynamicResource BorderBrushSoft}"
+                                            BorderThickness="1" CornerRadius="12" Padding="14,12">
+                                        <StackPanel>
+                                            <TextBlock Text="⚡ Son Senkronizasyon &amp; Telefondan Gelen ELO Geçmişi"
+                                                       FontSize="12.5" FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8" />
+                                            <StackPanel x:Name="GoogleSyncHistoryPanel" />
+                                        </StackPanel>
+                                    </Border>
+                                </StackPanel>
+
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Grid>
+                </Border>
+                    </Grid>
+                </Grid>
+
+                <!-- ================= OVERLAY: RANK-UP / DERANK TOAST ================= -->
                 <Border x:Name="LevelUpToast"
                         Grid.RowSpan="4"
                         VerticalAlignment="Bottom"
                         HorizontalAlignment="Center"
                         Margin="0,0,0,22"
                         Padding="20,11"
-                        CornerRadius="14"
+                        CornerRadius="12"
+                        Background="#18181B"
+                        BorderBrush="#FF5500"
+                        BorderThickness="1.5"
                         Visibility="Collapsed"
                         IsHitTestVisible="False">
-                    <Border.Background>
-                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
-                            <GradientStop Color="#7C3AED" Offset="0" />
-                            <GradientStop Color="#6D28D9" Offset="1" />
-                        </LinearGradientBrush>
-                    </Border.Background>
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <TextBlock Text="✦" FontSize="17" Foreground="#FDE68A" Margin="0,0,10,0" VerticalAlignment="Center" />
+                        <TextBlock Text="★" FontSize="17" Foreground="#FDE68A" Margin="0,0,10,0" VerticalAlignment="Center" />
                         <StackPanel>
-                            <TextBlock Text="SEVİYE ATLADIN" FontSize="10.5" FontWeight="Bold" Foreground="#DDD6FE" />
-                            <TextBlock x:Name="LevelUpToastText" Text="Seviye 2 · Çaylak"
-                                       FontSize="13.5" FontWeight="SemiBold" Foreground="#FFFFFF" />
+                            <TextBlock x:Name="LevelUpToastBadgeText" Text="RANK UP" FontSize="10.5" FontWeight="ExtraBold" Foreground="#22C55E" />
+                            <TextBlock x:Name="LevelUpToastText" Text="Level 5 · 1,051 ELO"
+                                       FontSize="13.5" FontWeight="Bold" Foreground="#FFFFFF" />
                         </StackPanel>
                     </StackPanel>
                 </Border>
@@ -1224,7 +1767,7 @@
                                              Text="EE" Width="80" Padding="6,4" />
                                 </StackPanel>
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                    <TextBlock Text="Madde başı XP:" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"
+                                    <TextBlock Text="Madde başı ELO:" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"
                                                VerticalAlignment="Center" Margin="0,0,6,0" />
                                     <TextBox x:Name="KeepImportPointsBox" Style="{StaticResource CleanTextBoxStyle}"
                                              Text="100" Width="62" Padding="6,4" HorizontalContentAlignment="Center" />
@@ -1361,15 +1904,204 @@
                                         <CheckBox x:Name="MinimizeOnCloseCheckBox"
                                                   Content="✕ basınca kapatmak yerine sistem tepsisine küçült"
                                                   Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12"
-                                                  Margin="0,0,0,14"
+                                                  Margin="0,0,0,12"
                                                   Checked="MinimizeOnCloseCheckBox_Changed"
                                                   Unchecked="MinimizeOnCloseCheckBox_Changed" />
+
+                                        <!-- Minimal ESP-32S USB Digital ID Bridge Section -->
+                                        <Border Background="{DynamicResource SubtleSurfaceBrush}"
+                                                BorderBrush="{DynamicResource BorderBrushSoft}"
+                                                BorderThickness="1"
+                                                CornerRadius="10"
+                                                Padding="11,9"
+                                                Margin="0,0,0,10">
+                                            <StackPanel>
+                                                <Grid Margin="0,0,0,6">
+                                                    <TextBlock Text="Dijital Kimlik (USB)"
+                                                               FontSize="11.5" FontWeight="SemiBold"
+                                                               Foreground="{DynamicResource TextPrimaryBrush}"
+                                                               VerticalAlignment="Center" />
+                                                    <Border x:Name="DigitalIdStatusBadge"
+                                                            HorizontalAlignment="Right"
+                                                            Background="#27272A"
+                                                            BorderBrush="#3F3F46"
+                                                            BorderThickness="1"
+                                                            CornerRadius="7"
+                                                            Padding="7,2"
+                                                            VerticalAlignment="Center">
+                                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                            <Ellipse x:Name="DigitalIdStatusDot"
+                                                                     Width="6.5" Height="6.5"
+                                                                     Fill="#71717A"
+                                                                     Margin="0,0,5,0"
+                                                                     VerticalAlignment="Center" />
+                                                            <TextBlock x:Name="DigitalIdStatusText"
+                                                                       Text="Bekleniyor"
+                                                                       FontSize="10" FontWeight="SemiBold"
+                                                                       Foreground="#A1A1AA" />
+                                                        </StackPanel>
+                                                    </Border>
+                                                </Grid>
+
+                                                <CheckBox x:Name="DigitalIdEnableCheckBox"
+                                                          Content="ESP-32S canlı veri akışını etkinleştir (115200 baud)"
+                                                          Foreground="{DynamicResource TextPrimaryBrush}"
+                                                          FontSize="11.2"
+                                                          Margin="0,0,0,8"
+                                                          Checked="DigitalIdSettings_Changed"
+                                                          Unchecked="DigitalIdSettings_Changed" />
+
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="8" />
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="6" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+
+                                                    <TextBlock Grid.Column="0" Text="COM Port:"
+                                                               FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"
+                                                               VerticalAlignment="Center" />
+
+                                                    <ComboBox x:Name="DigitalIdComPortCombo"
+                                                              Grid.Column="2"
+                                                              Style="{StaticResource CleanComboBoxStyle}"
+                                                              SelectionChanged="DigitalIdComPortCombo_SelectionChanged" />
+
+                                                    <Button Grid.Column="4"
+                                                            Style="{StaticResource GhostButtonStyle}"
+                                                            Content="Yenile"
+                                                            FontSize="11"
+                                                            Padding="9,4"
+                                                            Foreground="{DynamicResource AccentTextBrush}"
+                                                            ToolTip="Bağlı USB COM portlarını yeniden tara"
+                                                            Click="RefreshDigitalIdPorts_Click" />
+                                                </Grid>
+
+                                                <Grid Margin="0,8,0,0">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="8" />
+                                                        <ColumnDefinition Width="*" />
+                                                    </Grid.ColumnDefinitions>
+
+                                                    <TextBlock Grid.Column="0" Text="Bekleme GIF:"
+                                                               FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"
+                                                               VerticalAlignment="Center" />
+
+                                                    <ComboBox x:Name="DigitalIdIdleGifCombo"
+                                                              Grid.Column="2"
+                                                              Style="{StaticResource CleanComboBoxStyle}"
+                                                              DisplayMemberPath="DisplayName"
+                                                              SelectedValuePath="Id"
+                                                              SelectionChanged="DigitalIdIdleGifCombo_SelectionChanged" />
+                                                </Grid>
+
+                                                <TextBlock x:Name="DigitalIdPortErrorText"
+                                                           Text=""
+                                                           FontSize="10.5"
+                                                           Foreground="{DynamicResource DangerTextBrush}"
+                                                           TextWrapping="Wrap"
+                                                           Margin="0,7,0,0"
+                                                           Visibility="Collapsed" />
+
+                                                <TextBlock x:Name="DigitalIdMediaNowPlayingText"
+                                                           Text="Apple Music: Çalan parça yok (yalnızca yerel USB)"
+                                                           FontSize="10.2"
+                                                           Foreground="{DynamicResource TextMutedBrush}"
+                                                           TextTrimming="CharacterEllipsis"
+                                                           Margin="0,6,0,0" />
+                                            </StackPanel>
+                                        </Border>
+
+                                        <!-- Supabase & iPhone PWA Bidirectional Realtime Sync Section -->
+                                        <Border Background="{DynamicResource SubtleSurfaceBrush}"
+                                                BorderBrush="{DynamicResource BorderBrushSoft}"
+                                                BorderThickness="1"
+                                                CornerRadius="10"
+                                                Padding="11,9"
+                                                Margin="0,0,0,10">
+                                            <StackPanel>
+                                                <Grid Margin="0,0,0,6">
+                                                    <TextBlock Text="Supabase &amp; iPhone PWA"
+                                                               FontSize="11.5" FontWeight="SemiBold"
+                                                               Foreground="{DynamicResource TextPrimaryBrush}"
+                                                               VerticalAlignment="Center" />
+                                                    <Border x:Name="SupabaseStatusBadge"
+                                                            HorizontalAlignment="Right"
+                                                            Background="#27272A"
+                                                            BorderBrush="#3F3F46"
+                                                            BorderThickness="1"
+                                                            CornerRadius="7"
+                                                            Padding="7,2"
+                                                            VerticalAlignment="Center">
+                                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                            <Ellipse x:Name="SupabaseStatusDot"
+                                                                     Width="6.5" Height="6.5"
+                                                                     Fill="#71717A"
+                                                                     Margin="0,0,5,0"
+                                                                     VerticalAlignment="Center" />
+                                                            <TextBlock x:Name="SupabaseStatusText"
+                                                                       Text="Ayarlanmadı"
+                                                                       FontSize="10" FontWeight="SemiBold"
+                                                                       Foreground="#A1A1AA" />
+                                                        </StackPanel>
+                                                    </Border>
+                                                </Grid>
+
+                                                <CheckBox x:Name="SupabaseEnableCheckBox"
+                                                          Content="Supabase Realtime çift yönlü senkronizasyonu etkinleştir"
+                                                          Foreground="{DynamicResource TextPrimaryBrush}"
+                                                          FontSize="11.2"
+                                                          Margin="0,0,0,8"
+                                                          Checked="SupabaseSyncEnableCheckBox_Changed"
+                                                          Unchecked="SupabaseSyncEnableCheckBox_Changed" />
+
+                                                <TextBlock Text="SUPABASE_URL (.env veya DPAPI)"
+                                                           FontSize="10.3"
+                                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                                           Margin="0,0,0,3" />
+                                                <TextBox x:Name="SupabaseUrlBox"
+                                                         Style="{StaticResource CleanTextBoxStyle}"
+                                                         Tag="https://xxxx.supabase.co"
+                                                         Margin="0,0,0,7" />
+
+                                                <TextBlock Text="SUPABASE_ANON_KEY (DPAPI şifreli)"
+                                                           FontSize="10.3"
+                                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                                           Margin="0,0,0,3" />
+                                                <PasswordBox x:Name="SupabaseAnonKeyBox"
+                                                             Style="{StaticResource CleanPasswordBoxStyle}"
+                                                             Margin="0,0,0,8" />
+
+                                                <StackPanel Orientation="Horizontal">
+                                                    <Button Style="{StaticResource PrimaryButtonStyle}"
+                                                            Content="Kaydet &amp; Bağlan"
+                                                            FontSize="11" Padding="10,4.5"
+                                                            Margin="0,0,6,0"
+                                                            Click="SupabaseSaveAndConnect_Click" />
+                                                    <Button Style="{StaticResource GhostButtonStyle}"
+                                                            Content="Şimdi Çek"
+                                                            FontSize="11" Padding="9,4.5"
+                                                            Foreground="{DynamicResource AccentTextBrush}"
+                                                            Click="SupabasePullNow_Click" />
+                                                </StackPanel>
+
+                                                <TextBlock x:Name="SupabaseFeedbackText"
+                                                           Text="Anahtarlar Windows DPAPI ile korunur; .env dosyasından da okunabilir."
+                                                           FontSize="10"
+                                                           Foreground="{DynamicResource TextMutedBrush}"
+                                                           TextWrapping="Wrap"
+                                                           Margin="0,6,0,0" />
+                                            </StackPanel>
+                                        </Border>
 
                                         <Border Background="{DynamicResource SubtleSurfaceBrush}" CornerRadius="10" Padding="10,8" Margin="0,0,0,6">
                                             <Grid>
                                                 <StackPanel>
                                                     <TextBlock Text="Kayıt Dosyası" FontSize="10.5" Foreground="{DynamicResource TextMutedBrush}" />
-                                                    <TextBlock x:Name="DataPathText" Text="%AppData%\QuestDay\data.json"
+                                                    <TextBlock x:Name="DataPathText" Text="%AppData%\RotaElo\data.json"
                                                                FontSize="10.5" Foreground="{DynamicResource TextSecondaryBrush}"
                                                                TextTrimming="CharacterEllipsis" MaxWidth="250" />
                                                 </StackPanel>
@@ -1519,6 +2251,41 @@
                                                     Margin="0,0,0,6"
                                                     Click="SendTestEmail_Click" />
                                         </WrapPanel>
+
+                                        <Border Height="1" Background="{DynamicResource BorderBrushSoft}" Margin="0,10,0,12" />
+
+                                        <!-- Google Calendar & Tasks Settings Card -->
+                                        <Border Background="{DynamicResource SubtleSurfaceBrush}"
+                                                BorderBrush="{DynamicResource BorderBrushSoft}"
+                                                BorderThickness="1" CornerRadius="10" Padding="10,9" Margin="0,0,0,4">
+                                            <StackPanel>
+                                                <TextBlock Text="Google Takvim &amp; Görevler (Telefon Senkronizasyonu)"
+                                                           FontSize="11.5" FontWeight="SemiBold"
+                                                           Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,4" />
+                                                <TextBlock x:Name="SettingsGoogleStatusText"
+                                                           Text="Durum: Bağlı Değil"
+                                                           FontSize="10.8" Foreground="{DynamicResource TextSecondaryBrush}"
+                                                           Margin="0,0,0,6" />
+                                                <CheckBox x:Name="GoogleAutoSyncCheckBox"
+                                                          Content="Arka planda otomatik senkronize et (30 dk)"
+                                                          Foreground="{DynamicResource TextPrimaryBrush}" FontSize="11.2"
+                                                          Margin="0,0,0,8"
+                                                          Checked="GoogleAutoSyncCheckBox_Changed"
+                                                          Unchecked="GoogleAutoSyncCheckBox_Changed" />
+                                                <WrapPanel>
+                                                    <Button Style="{StaticResource PrimaryButtonStyle}"
+                                                            Content="Google Kurulum Sihirbazı"
+                                                            FontSize="11" Padding="10,5" Margin="0,0,6,4"
+                                                            Click="OpenGoogleSetupWizard_Click" />
+                                                    <Button x:Name="SettingsDisconnectGoogleBtn"
+                                                            Style="{StaticResource GhostButtonStyle}"
+                                                            Content="Bağlantıyı Kes"
+                                                            FontSize="11" Foreground="{DynamicResource DangerTextBrush}"
+                                                            Margin="0,0,0,4"
+                                                            Click="DisconnectGoogle_Click" />
+                                                </WrapPanel>
+                                            </StackPanel>
+                                        </Border>
                                     </StackPanel>
 
                                 </StackPanel>
@@ -1710,11 +2477,27 @@
                                         <StackPanel x:Name="EditColorSwatches" Orientation="Horizontal" />
                                     </StackPanel>
 
-                                    <StackPanel x:Name="EditXpSection" Orientation="Horizontal" Margin="0,0,0,10" VerticalAlignment="Center">
-                                        <TextBlock Text="XP Miktarı:" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}"
-                                                   VerticalAlignment="Center" Margin="0,0,8,0" />
-                                        <TextBox x:Name="EditPointsBox" Style="{StaticResource CleanTextBoxStyle}"
-                                                 Width="78" HorizontalContentAlignment="Center" MaxLength="6" />
+                                    <StackPanel x:Name="EditXpSection" Margin="0,0,0,10">
+                                        <WrapPanel VerticalAlignment="Center">
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,4">
+                                                <TextBlock Text="Adım Başı ELO:" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}"
+                                                           VerticalAlignment="Center" Margin="0,0,7,0" />
+                                                <TextBox x:Name="EditPointsBox" Style="{StaticResource CleanTextBoxStyle}"
+                                                         Width="68" HorizontalContentAlignment="Center" MaxLength="6"
+                                                         TextChanged="EditTargetOrXp_TextChanged" />
+                                            </StackPanel>
+                                            <StackPanel x:Name="EditTargetCountGroup" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,4">
+                                                <TextBlock Text="Günlük Hedef (Adet):" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}"
+                                                           VerticalAlignment="Center" Margin="0,0,7,0" />
+                                                <TextBox x:Name="EditTargetCountBox" Style="{StaticResource CleanTextBoxStyle}"
+                                                         Text="1" Width="46" HorizontalContentAlignment="Center" MaxLength="2"
+                                                         TextChanged="EditTargetOrXp_TextChanged"
+                                                         ToolTip="Günde kaç kez yapılacağı (1–20)" />
+                                            </StackPanel>
+                                        </WrapPanel>
+                                        <TextBlock x:Name="EditTotalXpPreviewText"
+                                                   FontSize="11" Foreground="{DynamicResource AccentTextBrush}"
+                                                   Margin="0,2,0,0" Visibility="Collapsed" />
                                     </StackPanel>
 
                                     <TextBlock x:Name="EditValidationText"
@@ -1783,13 +2566,13 @@
                                                         BorderBrush="{DynamicResource AccentSoftBorderBrush}" BorderThickness="2"
                                                         Margin="0,0,14,0" VerticalAlignment="Center">
                                                     <Image x:Name="ProfileAvatarImage"
-                                                           Source="pack://application:,,,/Assets/questday_logo.png"
+                                                           Source="pack://application:,,,/Assets/rotaelo_logo.png"
                                                            Stretch="UniformToFill"
                                                            RenderOptions.BitmapScalingMode="HighQuality" />
                                                 </Border>
 
                                                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                                    <TextBlock x:Name="ProfileDisplayNameText" Text="QuestDay Kullanıcısı"
+                                                    <TextBlock x:Name="ProfileDisplayNameText" Text="RotaElo Kullanıcısı"
                                                                FontSize="16.5" FontWeight="SemiBold"
                                                                Foreground="{DynamicResource TextPrimaryBrush}" />
                                                     <TextBlock x:Name="ProfileSubtitleText" Text="RPG Görev &amp; Alışkanlık Takipçisi"
@@ -1841,22 +2624,85 @@
                                                 </StackPanel>
                                             </Border>
 
-                                            <!-- XP Progress Inside Profile -->
-                                            <Grid Margin="0,12,0,4">
-                                                <TextBlock x:Name="ProfileXpDetailText" Text="0 XP · Sonraki seviyeye 150 XP"
-                                                           FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" />
-                                                <TextBlock x:Name="ProfileXpRatioText" Text="0 / 150 XP"
-                                                           FontSize="11" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Right" />
-                                            </Grid>
-                                            <Border Height="6" CornerRadius="3" Background="{DynamicResource TrackBgBrush}" ClipToBounds="True">
-                                                <Border x:Name="ProfileXpBarFill" HorizontalAlignment="Left" Width="0" CornerRadius="3">
-                                                    <Border.Background>
-                                                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
-                                                            <GradientStop Color="#8B5CF6" Offset="0" />
-                                                            <GradientStop Color="#7C3AED" Offset="1" />
-                                                        </LinearGradientBrush>
-                                                    </Border.Background>
-                                                </Border>
+                                            <!-- FACEIT ELO & FORM CARD INSIDE PROFILE -->
+                                            <Border Background="#18181B"
+                                                    BorderBrush="#3F3F46"
+                                                    BorderThickness="1"
+                                                    CornerRadius="12"
+                                                    Padding="14,12"
+                                                    Margin="0,12,0,0">
+                                                <StackPanel>
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="Auto" />
+                                                            <ColumnDefinition Width="14" />
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="14" />
+                                                            <ColumnDefinition Width="Auto" />
+                                                        </Grid.ColumnDefinitions>
+
+                                                        <!-- Large FACEIT Circular Level Badge -->
+                                                        <Border x:Name="ProfileFaceitBadgeHost" Grid.Column="0" Width="68" Height="68" VerticalAlignment="Center" />
+
+                                                        <!-- Current Elo & Progress -->
+                                                        <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                                <TextBlock x:Name="ProfileCurrentEloText" Text="1,000 ELO"
+                                                                           FontSize="22" FontWeight="ExtraBold" Foreground="#EAB308" />
+                                                                <Border Background="#27272A" BorderBrush="#3F3F46" BorderThickness="1"
+                                                                        CornerRadius="6" Padding="7,2" Margin="8,0,0,0" VerticalAlignment="Center">
+                                                                    <TextBlock x:Name="ProfileFaceitLevelTagText" Text="FACEIT LEVEL 4"
+                                                                               FontSize="10" FontWeight="Bold" Foreground="#EAB308" />
+                                                                </Border>
+                                                            </StackPanel>
+                                                            <TextBlock x:Name="ProfileNextEloText" Text="51 ELO → Lvl 5 (1,051 ELO)"
+                                                                       FontSize="11.2" FontWeight="Medium" Foreground="#D4D4D8" Margin="0,2,0,6" />
+                                                            <Border Height="7" CornerRadius="3.5" Background="#27272A" ClipToBounds="True">
+                                                                <Border x:Name="ProfileEloBarFill" HorizontalAlignment="Left" Width="0"
+                                                                        CornerRadius="3.5" Background="#EAB308" />
+                                                            </Border>
+                                                        </StackPanel>
+
+                                                        <!-- Peak Elo, Win Streak & Season 0 Legacy XP -->
+                                                        <StackPanel Grid.Column="4" VerticalAlignment="Center" HorizontalAlignment="Right">
+                                                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,0,3">
+                                                                <TextBlock Text="EN YÜKSEK (PEAK): " FontSize="10" FontWeight="SemiBold" Foreground="#A1A1AA" VerticalAlignment="Center" />
+                                                                <TextBlock x:Name="ProfilePeakEloText" Text="1,000 ELO" FontSize="12" FontWeight="Bold" Foreground="#FFFFFF" VerticalAlignment="Center" />
+                                                            </StackPanel>
+                                                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,0,5">
+                                                                <TextBlock Text="WİN STREAK: " FontSize="10" FontWeight="SemiBold" Foreground="#A1A1AA" VerticalAlignment="Center" />
+                                                                <TextBlock x:Name="ProfileWinStreakText" Text="0W" FontSize="12" FontWeight="Bold" Foreground="#FFFFFF" VerticalAlignment="Center" />
+                                                            </StackPanel>
+                                                            <Border x:Name="ProfileLegacyXpBadge"
+                                                                    Visibility="Collapsed"
+                                                                    Background="#2E1065"
+                                                                    BorderBrush="#8B5CF6"
+                                                                    BorderThickness="1"
+                                                                    CornerRadius="6"
+                                                                    Padding="8,2.5"
+                                                                    HorizontalAlignment="Right">
+                                                                <TextBlock x:Name="ProfileLegacyXpText" Text="Sezon 0 Legacy XP: 0 XP"
+                                                                           FontSize="10" FontWeight="Bold" Foreground="#DDD6FE" />
+                                                            </Border>
+                                                        </StackPanel>
+                                                    </Grid>
+
+                                                    <!-- Last 10 Days W / L Form -->
+                                                    <Border Height="1" Background="#27272A" Margin="0,11,0,9" />
+                                                    <Grid Margin="0,0,0,8">
+                                                        <StackPanel>
+                                                            <TextBlock Text="SON 10 GÜN FORMU (W / L)" FontSize="9.8" FontWeight="Bold" Foreground="#A1A1AA" Margin="0,0,0,5" />
+                                                            <StackPanel x:Name="ProfileFormPanel" Orientation="Horizontal" />
+                                                        </StackPanel>
+                                                        <TextBlock Text="3+ W → +10 Streak Bonus ELO · Kaçırılan alışkanlık → -15 ELO"
+                                                                   FontSize="9.8" Foreground="#71717A"
+                                                                   HorizontalAlignment="Right" VerticalAlignment="Bottom" />
+                                                    </Grid>
+
+                                                    <!-- Recent Elo History / Mini Trend -->
+                                                    <TextBlock Text="SON ELO HAREKETLERİ" FontSize="9.8" FontWeight="Bold" Foreground="#A1A1AA" Margin="0,4,0,5" />
+                                                    <StackPanel x:Name="ProfileEloHistoryPanel" />
+                                                </StackPanel>
                                             </Border>
                                         </StackPanel>
                                     </Border>
@@ -1900,6 +2746,229 @@
                                             </StackPanel>
                                         </Border>
                                     </UniformGrid>
+
+                                    <!-- 2B. WEEKLY POMODORO & FOCUS STATS CARD -->
+                                    <Border Background="#18181B"
+                                            BorderBrush="#3F3F46"
+                                            BorderThickness="1"
+                                            CornerRadius="12"
+                                            Padding="14,12"
+                                            Margin="0,0,0,12">
+                                        <StackPanel>
+                                            <!-- Header Row: Title + Week Range + Editable Goal -->
+                                            <Grid Margin="0,0,0,10">
+                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <TextBlock Text="Haftalık Pomodoro &amp; Odak"
+                                                               FontSize="13" FontWeight="SemiBold"
+                                                               Foreground="{DynamicResource TextPrimaryBrush}"
+                                                               VerticalAlignment="Center" />
+                                                    <Border Background="#27272A" BorderBrush="#3F3F46" BorderThickness="1"
+                                                            CornerRadius="6" Padding="7,2" Margin="8,0,0,0" VerticalAlignment="Center">
+                                                        <TextBlock x:Name="ProfilePomoWeekRangeText" Text="7 – 13 Ara 2026"
+                                                                   FontSize="10.2" FontWeight="Medium" Foreground="#D4D4D8" />
+                                                    </Border>
+                                                </StackPanel>
+
+                                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                                    <TextBlock x:Name="ProfilePomoGoalSummaryText" Text="Hedef: 0 / 10 seans"
+                                                               FontSize="11.2" FontWeight="SemiBold" Foreground="#C4BFFA"
+                                                               VerticalAlignment="Center" Margin="0,0,8,0" />
+                                                    <TextBox x:Name="ProfilePomoGoalBox"
+                                                             Style="{StaticResource CleanTextBoxStyle}"
+                                                             Width="40" Padding="4,2.5" FontSize="11"
+                                                             HorizontalContentAlignment="Center" MaxLength="3"
+                                                             ToolTip="Haftalık Pomodoro seans hedefi (1–100)"
+                                                             Text="10" Margin="0,0,4,0" />
+                                                    <Button Style="{StaticResource GhostButtonStyle}"
+                                                            Content="Kaydet" FontSize="10.5" Padding="7,3"
+                                                            Foreground="#C4BFFA"
+                                                            ToolTip="Haftalık hedef sayısını güncelle"
+                                                            Click="SaveProfilePomoGoal_Click" />
+                                                </StackPanel>
+                                            </Grid>
+
+                                            <!-- 3 Weekly Summary Metrics (Mon-Sun) -->
+                                            <UniformGrid Columns="3" Margin="0,0,0,11">
+                                                <Border Background="#23242A" BorderBrush="#34363E" BorderThickness="1"
+                                                        CornerRadius="9" Padding="10,8" Margin="0,0,5,0">
+                                                    <StackPanel>
+                                                        <TextBlock Text="TAMAMLANAN SEANS" FontSize="9.2" FontWeight="Bold" Foreground="#A1A1AA" />
+                                                        <TextBlock x:Name="ProfilePomoSessionsText" Text="0 seans" FontSize="16.5" FontWeight="Bold"
+                                                                   Foreground="#FFFFFF" Margin="0,2,0,0" />
+                                                        <TextBlock Text="bu hafta (Pzt–Paz)" FontSize="9.8" Foreground="#71717A" />
+                                                    </StackPanel>
+                                                </Border>
+                                                <Border Background="#23242A" BorderBrush="#34363E" BorderThickness="1"
+                                                        CornerRadius="9" Padding="10,8" Margin="3,0,3,0">
+                                                    <StackPanel>
+                                                        <TextBlock Text="TOPLAM ODAK SÜRESİ" FontSize="9.2" FontWeight="Bold" Foreground="#A1A1AA" />
+                                                        <TextBlock x:Name="ProfilePomoMinutesText" Text="0dk" FontSize="16.5" FontWeight="Bold"
+                                                                   Foreground="#A78BFA" Margin="0,2,0,0" />
+                                                        <TextBlock Text="kesintisiz odak" FontSize="9.8" Foreground="#71717A" />
+                                                    </StackPanel>
+                                                </Border>
+                                                <Border Background="#23242A" BorderBrush="#34363E" BorderThickness="1"
+                                                        CornerRadius="9" Padding="10,8" Margin="5,0,0,0">
+                                                    <StackPanel>
+                                                        <TextBlock Text="POMODORO ELO" FontSize="9.2" FontWeight="Bold" Foreground="#A1A1AA" />
+                                                        <TextBlock x:Name="ProfilePomoEloText" Text="+0 ELO" FontSize="16.5" FontWeight="Bold"
+                                                                   Foreground="#22C55E" Margin="0,2,0,0" />
+                                                        <TextBlock x:Name="ProfilePomoEloSubText" Text="seans kazancı" FontSize="9.8" Foreground="#71717A" />
+                                                    </StackPanel>
+                                                </Border>
+                                            </UniformGrid>
+
+                                            <!-- 7-Day Vertical Bar Chart (Pzt..Paz) -->
+                                            <Border Background="#111216" BorderBrush="#27272A" BorderThickness="1"
+                                                    CornerRadius="9" Padding="10,9,10,8" Margin="0,0,0,10">
+                                                <UniformGrid x:Name="ProfilePomoBarChartGrid" Columns="7" Height="106" />
+                                            </Border>
+
+                                            <!-- Weekly Goal Progress Bar & +100 Bonus ELO Badge -->
+                                            <Grid Margin="0,0,0,5">
+                                                <TextBlock x:Name="ProfilePomoGoalRemainingText"
+                                                           Text="Haftalık +100 Bonus ELO için 10 seans kaldı"
+                                                           FontSize="11" Foreground="#D4D4D8" VerticalAlignment="Center" />
+                                                <Border x:Name="ProfilePomoBonusBadge"
+                                                        HorizontalAlignment="Right"
+                                                        Background="#27272A" BorderBrush="#3F3F46" BorderThickness="1"
+                                                        CornerRadius="6" Padding="8,2" VerticalAlignment="Center">
+                                                    <TextBlock x:Name="ProfilePomoBonusBadgeText" Text="+100 Bonus ELO"
+                                                               FontSize="10" FontWeight="Bold" Foreground="#EAB308" />
+                                                </Border>
+                                            </Grid>
+                                            <Border Height="7" CornerRadius="3.5" Background="#27272A" ClipToBounds="True">
+                                                <Border x:Name="ProfilePomoGoalBarFill" HorizontalAlignment="Left" Width="0"
+                                                        CornerRadius="3.5" Background="#8B5CF6" />
+                                            </Border>
+                                        </StackPanel>
+                                    </Border>
+
+                                    <!-- 2C. COMPREHENSIVE ADDICTIONS & SELF-CONTROL TRACKING SECTION -->
+                                    <Border Background="#18181B"
+                                            BorderBrush="#3F3F46"
+                                            BorderThickness="1"
+                                            CornerRadius="12"
+                                            Padding="14,12"
+                                            Margin="0,0,0,12">
+                                        <StackPanel>
+                                            <!-- Header Row: Title + Period Switcher (Bu Hafta / Bu Ay) + Detay / Düzenle -->
+                                            <Grid Margin="0,0,0,10">
+                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <TextBlock Text="Bağımlılıklar &amp; Öz Kontrol Takibi"
+                                                               FontSize="13" FontWeight="SemiBold"
+                                                               Foreground="{DynamicResource TextPrimaryBrush}"
+                                                               VerticalAlignment="Center" />
+                                                    <Border Background="#27272A" BorderBrush="#3F3F46" BorderThickness="1"
+                                                            CornerRadius="6" Padding="7,2" Margin="8,0,0,0" VerticalAlignment="Center">
+                                                        <TextBlock x:Name="ProfileAddictWeekRangeText" Text="7 – 13 Ara 2026"
+                                                                   FontSize="10.2" FontWeight="Medium" Foreground="#D4D4D8" />
+                                                    </Border>
+                                                </StackPanel>
+
+                                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                                    <RadioButton x:Name="ProfileAddictPeriodWeekRadio"
+                                                                 GroupName="ProfileAddictPeriod"
+                                                                 Style="{StaticResource PriorityPillStyle}"
+                                                                 Content="Bu Hafta (Pzt–Paz)"
+                                                                 FontSize="10" Padding="7,2.5" Margin="0,0,4,0"
+                                                                 IsChecked="True"
+                                                                 Checked="ProfileAddictPeriod_Changed" />
+                                                    <RadioButton x:Name="ProfileAddictPeriodMonthRadio"
+                                                                 GroupName="ProfileAddictPeriod"
+                                                                 Style="{StaticResource PriorityPillStyle}"
+                                                                 Content="Bu Ay"
+                                                                 FontSize="10" Padding="7,2.5" Margin="0,0,6,0"
+                                                                 Checked="ProfileAddictPeriod_Changed" />
+                                                    <Button Style="{StaticResource GhostButtonStyle}"
+                                                            Content="Detay / Düzenle ›"
+                                                            FontSize="10.5" Padding="7,3"
+                                                            Foreground="#C4BFFA"
+                                                            VerticalAlignment="Center"
+                                                            Click="OpenAddictionsFromProfile_Click" />
+                                                </StackPanel>
+                                            </Grid>
+
+                                            <!-- 4-Column Dynamic Period Summary Grid -->
+                                            <UniformGrid Columns="4" Margin="0,0,0,10">
+                                                <Border Background="#23242A" BorderBrush="#34363E" BorderThickness="1"
+                                                        CornerRadius="9" Padding="10,8" Margin="0,0,5,0">
+                                                    <StackPanel>
+                                                        <TextBlock Text="SİGARA" FontSize="9" FontWeight="Bold" Foreground="#A1A1AA" />
+                                                        <TextBlock x:Name="ProfileAddictSmokingText" Text="0 dal · 0 pkt"
+                                                                   FontSize="13.5" FontWeight="Bold" Foreground="#F97316" Margin="0,2,0,0" />
+                                                        <TextBlock x:Name="ProfileAddictSmokingCostText" Text="0 TL · 0g temiz"
+                                                                   FontSize="9.6" Foreground="#D4D4D8" Margin="0,2,0,0" TextWrapping="Wrap" />
+                                                    </StackPanel>
+                                                </Border>
+                                                <Border Background="#23242A" BorderBrush="#34363E" BorderThickness="1"
+                                                        CornerRadius="9" Padding="10,8" Margin="3,0,3,0">
+                                                    <StackPanel>
+                                                        <TextBlock Text="ALKOL" FontSize="9" FontWeight="Bold" Foreground="#A1A1AA" />
+                                                        <TextBlock x:Name="ProfileAddictAlcoholText" Text="0 Bira/Kadeh"
+                                                                   FontSize="13.5" FontWeight="Bold" Foreground="#EAB308" Margin="0,2,0,0" />
+                                                        <TextBlock x:Name="ProfileAddictAlcoholSubText" Text="0 TL · 0g alkolsüz"
+                                                                   FontSize="9.6" Foreground="#D4D4D8" Margin="0,2,0,0" TextWrapping="Wrap" />
+                                                    </StackPanel>
+                                                </Border>
+                                                <Border Background="#23242A" BorderBrush="#34363E" BorderThickness="1"
+                                                        CornerRadius="9" Padding="10,8" Margin="3,0,3,0">
+                                                    <StackPanel>
+                                                        <TextBlock Text="ÖZ KONTROL" FontSize="9" FontWeight="Bold" Foreground="#A1A1AA" />
+                                                        <TextBlock x:Name="ProfileAddictSelfControlText" Text="0 kez · 0/7 temiz"
+                                                                   FontSize="13.5" FontWeight="Bold" Foreground="#22C55E" Margin="0,2,0,0" />
+                                                        <TextBlock x:Name="ProfileAddictSelfControlBestText" Text="Seri: 0g · Rekor: 0g"
+                                                                   FontSize="9.6" Foreground="#D4D4D8" Margin="0,2,0,0" TextWrapping="Wrap" />
+                                                    </StackPanel>
+                                                </Border>
+                                                <Border Background="#23242A" BorderBrush="#34363E" BorderThickness="1"
+                                                        CornerRadius="9" Padding="10,8" Margin="5,0,0,0">
+                                                    <StackPanel>
+                                                        <TextBlock Text="EKRAN SÜRESİ" FontSize="9" FontWeight="Bold" Foreground="#A1A1AA" />
+                                                        <TextBlock x:Name="ProfileAddictScreenText" Text="0dk / gün"
+                                                                   FontSize="13.5" FontWeight="Bold" Foreground="#60A5FA" Margin="0,2,0,0" />
+                                                        <TextBlock x:Name="ProfileAddictScreenSubText" Text="Toplam: 0dk · 0g limit altı"
+                                                                   FontSize="9.6" Foreground="#D4D4D8" Margin="0,2,0,0" TextWrapping="Wrap" />
+                                                    </StackPanel>
+                                                </Border>
+                                            </UniformGrid>
+
+                                            <!-- 7-Day Mon-Sun Tracking Matrix across all active Addictions -->
+                                            <Border Background="#111216" BorderBrush="#27272A" BorderThickness="1"
+                                                    CornerRadius="9" Padding="10,8" Margin="0,0,0,9">
+                                                <StackPanel>
+                                                    <Grid Margin="0,0,0,6">
+                                                        <TextBlock Text="SON 7 GÜNLÜK TAKİP MATRİSİ (PZT – PAZ)" FontSize="9.5" FontWeight="Bold" Foreground="#A1A1AA" VerticalAlignment="Center" />
+                                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                                            <Border Width="9" Height="9" CornerRadius="2" Background="#16A34A" Margin="0,0,4,0" />
+                                                            <TextBlock Text="Temiz" FontSize="9.5" Foreground="#A1A1AA" Margin="0,0,8,0" />
+                                                            <Border Width="9" Height="9" CornerRadius="2" Background="#DC2626" Margin="0,0,4,0" />
+                                                            <TextBlock Text="Limit Aşımı / Adet" FontSize="9.5" Foreground="#A1A1AA" Margin="0,0,8,0" />
+                                                            <Border Width="9" Height="9" CornerRadius="2" Background="#27272A" Margin="0,0,4,0" />
+                                                            <TextBlock Text="Kayıt Yok" FontSize="9.5" Foreground="#A1A1AA" />
+                                                        </StackPanel>
+                                                    </Grid>
+                                                    <StackPanel x:Name="ProfileAddictMatrixPanel" />
+                                                </StackPanel>
+                                            </Border>
+
+                                            <!-- Bottom Totals Strip: Period Spend + Net ELO Impact -->
+                                            <Grid>
+                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <TextBlock Text="Dönem Toplam Harcama: " FontSize="11" Foreground="#A1A1AA" />
+                                                    <TextBlock x:Name="ProfileAddictTotalSpendText" Text="0 TL"
+                                                               FontSize="11.5" FontWeight="Bold" Foreground="#FFFFFF" />
+                                                </StackPanel>
+                                                <Border x:Name="ProfileAddictNetEloBadge"
+                                                        HorizontalAlignment="Right"
+                                                        Background="#27272A" BorderBrush="#3F3F46" BorderThickness="1"
+                                                        CornerRadius="6" Padding="8,2.5">
+                                                    <TextBlock x:Name="ProfileAddictNetEloText" Text="Bağımlılık ELO Etkisi: 0 ELO"
+                                                               FontSize="10.8" FontWeight="Bold" Foreground="#D4D4D8" />
+                                                </Border>
+                                            </Grid>
+                                        </StackPanel>
+                                    </Border>
 
                                     <!-- 3. GITHUB-STYLE 16-WEEK ACTIVITY HEATMAP -->
                                     <Border Background="{DynamicResource SubtleSurfaceBrush}"
@@ -2044,6 +3113,42 @@
                                         </Border>
                                     </Grid>
 
+                                    <!-- 7. GOOGLE CALENDAR & TASKS STATUS CARD -->
+                                    <Border Background="{DynamicResource SubtleSurfaceBrush}"
+                                            BorderBrush="{DynamicResource BorderBrushSoft}"
+                                            BorderThickness="1" CornerRadius="12" Padding="14,12" Margin="0,12,0,0">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+
+                                            <StackPanel Grid.Column="0" Margin="0,0,12,0">
+                                                <TextBlock Text="Google Takvim &amp; Görevler" FontSize="12.5" FontWeight="SemiBold"
+                                                           Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,6" />
+                                                <TextBlock x:Name="ProfileGoogleConnText" Text="Durum: Bağlı Değil"
+                                                           FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" />
+                                                <TextBlock x:Name="ProfileGoogleMetaText" Text="Son senkronizasyon: Henüz yapılmadı · Aktif takvim: RotaElo"
+                                                           FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                                <TextBlock x:Name="ProfileGoogleFeedbackText" FontSize="10.8"
+                                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                                           TextWrapping="Wrap" Margin="0,5,0,0" Visibility="Collapsed" />
+                                            </StackPanel>
+
+                                            <WrapPanel Grid.Column="1" VerticalAlignment="Center">
+                                                <Button x:Name="ProfileSyncGoogleBtn" Style="{StaticResource PrimaryButtonStyle}"
+                                                        Content="Şimdi Senkronize Et" FontSize="11.5" Padding="12,6" Margin="0,0,6,4"
+                                                        Click="SyncGoogleNow_Click" />
+                                                <Button Style="{StaticResource GhostButtonStyle}" Content="Ayarlar"
+                                                        FontSize="11.5" Margin="0,0,6,4"
+                                                        Click="OpenGoogleSettingsFromProfile_Click" />
+                                                <Button Style="{StaticResource GhostButtonStyle}" Content="Kurulum Sihirbazı"
+                                                        FontSize="11.5" Foreground="{DynamicResource AccentTextBrush}" Margin="0,0,0,4"
+                                                        Click="OpenGoogleSetupWizard_Click" />
+                                            </WrapPanel>
+                                        </Grid>
+                                    </Border>
+
                                 </StackPanel>
                             </ScrollViewer>
                         </Grid>
@@ -2107,7 +3212,7 @@
                                                 HorizontalAlignment="Left" Padding="14,7" Margin="0,0,0,10"
                                                 Click="WizardOpenOutlookForwarding_Click" />
 
-                                        <TextBlock Text="İstersen mail otomasyonu kurmadan 'Şimdilik Atla' deyip QuestDay'i doğrudan görev/alışkanlık takipçisi olarak veya 'Mailden Hızlı Ekle' ile kullanabilirsin."
+                                        <TextBlock Text="İstersen mail otomasyonu kurmadan 'Şimdilik Atla' deyip RotaElo'i doğrudan görev/alışkanlık takipçisi olarak veya 'Mailden Hızlı Ekle' ile kullanabilirsin."
                                                    FontSize="11" Foreground="{DynamicResource TextMutedBrush}" TextWrapping="Wrap" />
                                     </StackPanel>
 
@@ -2200,7 +3305,7 @@
                                     <StackPanel x:Name="WizardStep4Panel" Visibility="Collapsed">
                                         <TextBlock Text="4. Ücretsiz Gemini API Anahtarı (Kartsız)"
                                                    FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,6" />
-                                        <TextBlock Text="Google AI Studio'dan kredi kartı gerekmeden ücretsiz bir Gemini API anahtarı alabilirsin. QuestDay bu anahtarla sadece okul maillerinden başlık/tarih/saat/yer çıkarır."
+                                        <TextBlock Text="Google AI Studio'dan kredi kartı gerekmeden ücretsiz bir Gemini API anahtarı alabilirsin. RotaElo bu anahtarla sadece okul maillerinden başlık/tarih/saat/yer çıkarır."
                                                    FontSize="11.8" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,10" />
 
                                         <Button Style="{StaticResource GhostButtonStyle}"
@@ -2303,6 +3408,595 @@
                                 <Button Style="{StaticResource PrimaryButtonStyle}" Content="Kapat"
                                         HorizontalAlignment="Right" Padding="16,7" Click="CloseQuickMailPaste_Click" />
                             </Grid>
+                        </Grid>
+                    </Border>
+                </Grid>
+
+                <!-- ================= OVERLAY: WEEKLY TIMETABLE (DERS PROGRAMI) ================= -->
+                <Grid x:Name="TimetableOverlay" Grid.RowSpan="4" Background="{DynamicResource OverlayScrimBrush}" Visibility="Collapsed">
+                    <Border Background="{DynamicResource PanelBgBrush}"
+                            BorderBrush="{DynamicResource BorderBrushMain}"
+                            BorderThickness="1"
+                            CornerRadius="16"
+                            Padding="18"
+                            Margin="20"
+                            MaxWidth="1080"
+                            MaxHeight="720"
+                            HorizontalAlignment="Stretch"
+                            VerticalAlignment="Stretch">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+
+                            <!-- Header -->
+                            <Grid Grid.Row="0" Margin="0,0,0,10">
+                                <StackPanel>
+                                    <TextBlock Text="Haftalık Ders Programı" FontSize="16" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource TextPrimaryBrush}" />
+                                    <TextBlock Text="Pazartesi – Cuma (09:00 – 17:00) · Katıldığın derslerden +ELO kazan, kaçırdıklarından -ELO düşer"
+                                               FontSize="11.2" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,0" />
+                                </StackPanel>
+
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                    <Button x:Name="TimetableAddCourseBtn"
+                                            Style="{StaticResource PrimaryButtonStyle}"
+                                            Content="+ Ders Ekle"
+                                            Padding="12,6"
+                                            Margin="0,0,8,0"
+                                            Click="TimetableNewCourse_Click" />
+                                    <Button Style="{StaticResource GhostButtonStyle}"
+                                            Content="✕"
+                                            ToolTip="Kapat (Esc)"
+                                            Click="CloseTimetable_Click" />
+                                </StackPanel>
+                            </Grid>
+
+                            <!-- Week Navigation & Attendance Summary -->
+                            <Grid Grid.Row="1" Margin="0,0,0,10">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Button Style="{StaticResource GhostButtonStyle}" Content="‹ Önceki Hafta"
+                                            FontSize="11.5" Padding="8,4" Margin="0,0,4,0"
+                                            Click="TimetablePrevWeek_Click" />
+                                    <Button Style="{StaticResource GhostButtonStyle}" Content="Bu Hafta"
+                                            FontSize="11.5" Padding="8,4" Margin="0,0,4,0"
+                                            Foreground="{DynamicResource AccentTextBrush}" FontWeight="SemiBold"
+                                            Click="TimetableCurrentWeek_Click" />
+                                    <Button Style="{StaticResource GhostButtonStyle}" Content="Sonraki Hafta ›"
+                                            FontSize="11.5" Padding="8,4" Margin="0,0,10,0"
+                                            Click="TimetableNextWeek_Click" />
+                                    <TextBlock x:Name="TimetableWeekRangeText"
+                                               Text="7 – 11 Aralık 2026"
+                                               FontSize="12.5" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource TextPrimaryBrush}"
+                                               VerticalAlignment="Center" />
+                                </StackPanel>
+
+                                <Border HorizontalAlignment="Right" VerticalAlignment="Center"
+                                        Background="{DynamicResource SubtleSurfaceBrush}"
+                                        BorderBrush="{DynamicResource BorderBrushSoft}"
+                                        BorderThickness="1" CornerRadius="8" Padding="10,4">
+                                    <TextBlock x:Name="TimetableWeekStatsText"
+                                               Text="Bu hafta: 0/0 ders"
+                                               FontSize="11.5" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource AccentTextBrush}" />
+                                </Border>
+                            </Grid>
+
+                            <!-- Collapsible Inline Add / Edit Course Form -->
+                            <Border x:Name="CourseEditorBorder"
+                                    Grid.Row="2"
+                                    Visibility="Collapsed"
+                                    Background="{DynamicResource SubtleSurfaceBrush}"
+                                    BorderBrush="{DynamicResource BorderBrushMain}"
+                                    BorderThickness="1"
+                                    CornerRadius="12"
+                                    Padding="14,12"
+                                    Margin="0,0,0,10">
+                                <StackPanel>
+                                    <Grid Margin="0,0,0,8">
+                                        <TextBlock x:Name="CourseEditorTitleText" Text="Yeni Ders Ekle"
+                                                   FontSize="13" FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource TextPrimaryBrush}" />
+                                        <Button Style="{StaticResource GhostButtonStyle}" Content="✕"
+                                                Padding="6,2" HorizontalAlignment="Right"
+                                                Click="CourseEditorCancel_Click" />
+                                    </Grid>
+
+                                    <Grid Margin="0,0,0,8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="1.4*" />
+                                            <ColumnDefinition Width="10" />
+                                            <ColumnDefinition Width="1.1*" />
+                                            <ColumnDefinition Width="10" />
+                                            <ColumnDefinition Width="80" />
+                                            <ColumnDefinition Width="8" />
+                                            <ColumnDefinition Width="80" />
+                                            <ColumnDefinition Width="10" />
+                                            <ColumnDefinition Width="72" />
+                                        </Grid.ColumnDefinitions>
+
+                                        <StackPanel Grid.Column="0">
+                                            <TextBlock Text="DERS KODU" FontSize="9.5" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,3" />
+                                            <TextBox x:Name="CourseCodeBox" Style="{StaticResource CleanTextBoxStyle}" Padding="8,5" FontSize="12" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2">
+                                            <TextBlock Text="DERSLİK / SALON" FontSize="9.5" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,3" />
+                                            <TextBox x:Name="CourseRoomBox" Style="{StaticResource CleanTextBoxStyle}" Padding="8,5" FontSize="12" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="4">
+                                            <TextBlock Text="BAŞLANGIÇ" FontSize="9.5" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,3" />
+                                            <TextBox x:Name="CourseStartBox" Style="{StaticResource CleanTextBoxStyle}" Padding="8,5" FontSize="12" Text="09:00" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="6">
+                                            <TextBlock Text="BİTİŞ" FontSize="9.5" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,3" />
+                                            <TextBox x:Name="CourseEndBox" Style="{StaticResource CleanTextBoxStyle}" Padding="8,5" FontSize="12" Text="11:00" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="8">
+                                            <TextBlock Text="ELO ÖDÜLÜ" FontSize="9.5" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,3" />
+                                            <TextBox x:Name="CourseXpBox" Style="{StaticResource CleanTextBoxStyle}" Padding="8,5" FontSize="12" Text="25" />
+                                        </StackPanel>
+                                    </Grid>
+
+                                    <Grid Margin="0,0,0,8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="16" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+
+                                        <StackPanel Grid.Column="0">
+                                            <TextBlock Text="GÜN" FontSize="9.5" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,4" />
+                                            <StackPanel Orientation="Horizontal">
+                                                <RadioButton x:Name="CourseDayMon" GroupName="CourseDay" Style="{StaticResource PriorityPillStyle}" Content="Pzt" Margin="0,0,4,0" IsChecked="True" />
+                                                <RadioButton x:Name="CourseDayTue" GroupName="CourseDay" Style="{StaticResource PriorityPillStyle}" Content="Sal" Margin="0,0,4,0" />
+                                                <RadioButton x:Name="CourseDayWed" GroupName="CourseDay" Style="{StaticResource PriorityPillStyle}" Content="Çar" Margin="0,0,4,0" />
+                                                <RadioButton x:Name="CourseDayThu" GroupName="CourseDay" Style="{StaticResource PriorityPillStyle}" Content="Per" Margin="0,0,4,0" />
+                                                <RadioButton x:Name="CourseDayFri" GroupName="CourseDay" Style="{StaticResource PriorityPillStyle}" Content="Cum" />
+                                            </StackPanel>
+                                        </StackPanel>
+
+                                        <StackPanel Grid.Column="2">
+                                            <TextBlock Text="RENK PALETİ" FontSize="9.5" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,4" />
+                                            <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                <WrapPanel x:Name="CourseColorSwatches" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,10,0" />
+                                                <CheckBox x:Name="CourseSyncColorCheckBox" Content="Aynı ders koduna uygula" IsChecked="True" FontSize="11" VerticalAlignment="Center" />
+                                            </WrapPanel>
+                                        </StackPanel>
+                                    </Grid>
+
+                                    <Grid>
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <CheckBox x:Name="CourseBiWeeklyCheckBox" Content="2 haftada bir (Bi-weekly)" FontSize="11.5"
+                                                      Checked="CourseBiWeeklyCheckBox_Changed" Unchecked="CourseBiWeeklyCheckBox_Changed"
+                                                      Margin="0,0,12,0" />
+                                            <StackPanel x:Name="CourseBiWeeklyAnchorPanel" Orientation="Horizontal" Visibility="Collapsed" VerticalAlignment="Center">
+                                                <TextBlock Text="Aktif hafta tarihi:" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"
+                                                           VerticalAlignment="Center" Margin="0,0,6,0" />
+                                                <TextBox x:Name="CourseBiWeeklyAnchorBox" Style="{StaticResource CleanTextBoxStyle}"
+                                                         Width="106" Padding="7,4" FontSize="11.5" Text="2026-12-14" />
+                                            </StackPanel>
+                                            <TextBlock x:Name="CourseEditorFeedbackText" FontSize="11" Foreground="{DynamicResource DangerTextBrush}"
+                                                       VerticalAlignment="Center" Margin="10,0,0,0" />
+                                        </StackPanel>
+
+                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                            <Button x:Name="CourseDeleteBtn" Style="{StaticResource GhostButtonStyle}" Content="Sil"
+                                                    Foreground="{DynamicResource DangerTextBrush}" Margin="0,0,6,0" Visibility="Collapsed"
+                                                    Click="CourseEditorDelete_Click" />
+                                            <Button Style="{StaticResource GhostButtonStyle}" Content="İptal" Margin="0,0,6,0"
+                                                    Click="CourseEditorCancel_Click" />
+                                            <Button Style="{StaticResource PrimaryButtonStyle}" Content="Kaydet" Padding="14,6"
+                                                    Click="CourseEditorSave_Click" />
+                                        </StackPanel>
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Timetable Weekly Grid -->
+                            <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
+                                <Border x:Name="TimetableGridFrame"
+                                        Background="{DynamicResource InputBgBrush}"
+                                        BorderBrush="#3F3F46"
+                                        BorderThickness="1"
+                                        CornerRadius="10"
+                                        ClipToBounds="True"
+                                        Margin="0,0,4,0">
+                                    <Grid x:Name="TimetableScheduleGrid" MinWidth="720" />
+                                </Border>
+                            </ScrollViewer>
+                        </Grid>
+                    </Border>
+                </Grid>
+
+                <!-- ================= OVERLAY: POMODORO TIMER ================= -->
+                <Grid x:Name="PomodoroOverlay" Grid.RowSpan="4" Background="{DynamicResource OverlayScrimBrush}" Visibility="Collapsed">
+                    <Border Background="{DynamicResource PanelBgBrush}"
+                            BorderBrush="{DynamicResource BorderBrushMain}"
+                            BorderThickness="1"
+                            CornerRadius="16"
+                            Padding="20"
+                            Width="490"
+                            MaxHeight="650"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+
+                            <!-- Header -->
+                            <Grid Grid.Row="0" Margin="0,0,0,12">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="Pomodoro Zamanlayıcı" FontSize="16" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
+                                    <Border x:Name="PomodoroPhaseBadge"
+                                            Background="{DynamicResource AccentSoftBgBrush}"
+                                            BorderBrush="{DynamicResource AccentSoftBorderBrush}"
+                                            BorderThickness="1"
+                                            CornerRadius="8"
+                                            Padding="8,2.5"
+                                            Margin="10,0,0,0"
+                                            VerticalAlignment="Center">
+                                        <TextBlock x:Name="PomodoroPhaseText" Text="ODAK SEANSI" FontSize="10.2" FontWeight="Bold"
+                                                   Foreground="{DynamicResource AccentTextBrush}" />
+                                    </Border>
+                                </StackPanel>
+
+                                <Button Style="{StaticResource GhostButtonStyle}" Content="✕"
+                                        ToolTip="Pencereyi kapat (Zamanlayıcı arka planda çalışmaya devam eder)"
+                                        HorizontalAlignment="Right" VerticalAlignment="Center"
+                                        Click="ClosePomodoro_Click" />
+                            </Grid>
+
+                            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                <StackPanel Margin="0,0,4,0">
+                                    <!-- Main Countdown Card -->
+                                    <Border Background="{DynamicResource SubtleSurfaceBrush}"
+                                            BorderBrush="{DynamicResource BorderBrushSoft}"
+                                            BorderThickness="1"
+                                            CornerRadius="14"
+                                            Padding="20,16"
+                                            Margin="0,0,0,12">
+                                        <StackPanel>
+                                            <TextBlock x:Name="PomodoroTimerText"
+                                                       Text="45:00"
+                                                       FontSize="54"
+                                                       FontWeight="Bold"
+                                                       Foreground="{DynamicResource TextPrimaryBrush}"
+                                                       HorizontalAlignment="Center" />
+
+                                            <TextBlock x:Name="PomodoroStatusText"
+                                                       Text="Odak seansını tamamlayınca +25 ELO kazanırsın · Sıfırlarsan ELO verilmez"
+                                                       FontSize="11.2"
+                                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                                       HorizontalAlignment="Center"
+                                                       TextAlignment="Center"
+                                                       TextWrapping="Wrap"
+                                                       Margin="0,2,0,12" />
+
+                                            <!-- Progress Bar -->
+                                            <Border x:Name="PomodoroProgressTrack" Height="7" CornerRadius="3.5"
+                                                    Background="{DynamicResource TrackBgBrush}" ClipToBounds="True" Margin="0,0,0,14">
+                                                <Border x:Name="PomodoroProgressFill" HorizontalAlignment="Left" Width="0"
+                                                        CornerRadius="3.5" Background="{DynamicResource AccentBrush}" />
+                                            </Border>
+
+                                            <!-- Primary Controls -->
+                                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                                <Button x:Name="PomodoroStartPauseBtn"
+                                                        Style="{StaticResource PrimaryButtonStyle}"
+                                                        Content="Başlat"
+                                                        MinWidth="112"
+                                                        Padding="16,8"
+                                                        Margin="0,0,8,0"
+                                                        Click="PomodoroStartPause_Click" />
+                                                <Button Style="{StaticResource GhostButtonStyle}"
+                                                        Content="Sıfırla"
+                                                        Padding="12,7"
+                                                        Margin="0,0,8,0"
+                                                        Click="PomodoroReset_Click" />
+                                                <Button x:Name="PomodoroSwitchPhaseBtn"
+                                                        Style="{StaticResource GhostButtonStyle}"
+                                                        Content="Molaya Geç"
+                                                        Padding="12,7"
+                                                        Click="PomodoroSwitchPhase_Click" />
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Border>
+
+                                    <!-- Session / Course Label -->
+                                    <StackPanel Margin="0,0,0,12">
+                                        <TextBlock Text="ÇALIŞILAN DERS / SEANS ETİKETİ (OPSİYONEL)" FontSize="9.8" FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,4" />
+                                        <TextBox x:Name="PomodoroLabelBox" Style="{StaticResource CleanTextBoxStyle}"
+                                                 Padding="10,6" FontSize="12" TextChanged="PomodoroLabelBox_TextChanged" />
+                                        <WrapPanel x:Name="PomodoroCourseChipsPanel" Orientation="Horizontal" Margin="0,6,0,0" />
+                                    </StackPanel>
+
+                                    <!-- Presets & Custom Duration / XP -->
+                                    <Border Background="{DynamicResource SubtleSurfaceBrush}"
+                                            BorderBrush="{DynamicResource BorderBrushSoft}"
+                                            BorderThickness="1"
+                                            CornerRadius="12"
+                                            Padding="12,10"
+                                            Margin="0,0,0,12">
+                                        <StackPanel>
+                                            <Grid Margin="0,0,0,8">
+                                                <TextBlock Text="SÜRE &amp; ELO AYARLARI" FontSize="10" FontWeight="SemiBold"
+                                                           Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+                                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                                    <Button Style="{StaticResource GhostButtonStyle}" Content="45 / 15" FontSize="11" Padding="8,3" Margin="0,0,4,0"
+                                                            ToolTip="Varsayılan 45 dk odak / 15 dk mola" Click="PomodoroPreset45_Click" />
+                                                    <Button Style="{StaticResource GhostButtonStyle}" Content="25 / 5" FontSize="11" Padding="8,3" Margin="0,0,4,0"
+                                                            ToolTip="Klasik 25 dk odak / 5 dk mola" Click="PomodoroPreset25_Click" />
+                                                    <Button Style="{StaticResource GhostButtonStyle}" Content="50 / 10" FontSize="11" Padding="8,3"
+                                                            ToolTip="Derin odak 50 dk / 10 dk mola" Click="PomodoroPreset50_Click" />
+                                                </StackPanel>
+                                            </Grid>
+
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="8" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="8" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="8" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+
+                                                <StackPanel Grid.Column="0">
+                                                    <TextBlock Text="Odak (dk)" FontSize="10.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" />
+                                                    <TextBox x:Name="PomodoroFocusMinBox" Style="{StaticResource CleanTextBoxStyle}" Padding="8,5" Text="45" />
+                                                </StackPanel>
+                                                <StackPanel Grid.Column="2">
+                                                    <TextBlock Text="Mola (dk)" FontSize="10.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" />
+                                                    <TextBox x:Name="PomodoroBreakMinBox" Style="{StaticResource CleanTextBoxStyle}" Padding="8,5" Text="15" />
+                                                </StackPanel>
+                                                <StackPanel Grid.Column="4">
+                                                    <TextBlock Text="ELO Ödülü" FontSize="10.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,3" />
+                                                    <TextBox x:Name="PomodoroXpBox" Style="{StaticResource CleanTextBoxStyle}" Padding="8,5" Text="25" />
+                                                </StackPanel>
+                                                <Button Grid.Column="6" Style="{StaticResource GhostButtonStyle}" Content="Uygula"
+                                                        Foreground="{DynamicResource AccentTextBrush}" FontWeight="SemiBold"
+                                                        VerticalAlignment="Bottom" Padding="10,6"
+                                                        Click="PomodoroApplySettings_Click" />
+                                            </Grid>
+                                        </StackPanel>
+                                    </Border>
+
+                                    <!-- Audio / MP3 Notification Settings -->
+                                    <Border Background="{DynamicResource SubtleSurfaceBrush}"
+                                            BorderBrush="{DynamicResource BorderBrushSoft}"
+                                            BorderThickness="1"
+                                            CornerRadius="12"
+                                            Padding="12,10">
+                                        <StackPanel>
+                                            <Grid Margin="0,0,0,6">
+                                                <TextBlock Text="BİLDİRİM SESİ (.MP3)" FontSize="10" FontWeight="SemiBold"
+                                                           Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+                                                <CheckBox x:Name="PomodoroMuteCheckBox" Content="Sessize Al" FontSize="11"
+                                                          HorizontalAlignment="Right"
+                                                          Checked="PomodoroMute_Changed" Unchecked="PomodoroMute_Changed" />
+                                            </Grid>
+
+                                            <TextBlock x:Name="PomodoroSoundFileText"
+                                                       Text="Varsayılan: Assets\Sounds\pomodoro.mp3 (yoksa sistem sesi)"
+                                                       FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"
+                                                       TextTrimming="CharacterEllipsis" Margin="0,0,0,8" />
+
+                                            <StackPanel Orientation="Horizontal">
+                                                <Button Style="{StaticResource GhostButtonStyle}" Content="Ses Dosyası Seç (.mp3)"
+                                                        FontSize="11.5" Padding="9,5" Margin="0,0,6,0"
+                                                        Click="PomodoroPickSound_Click" />
+                                                <Button Style="{StaticResource GhostButtonStyle}" Content="Sesi Test Et"
+                                                        FontSize="11.5" Padding="9,5" Margin="0,0,6,0"
+                                                        Foreground="{DynamicResource AccentTextBrush}"
+                                                        Click="PomodoroTestSound_Click" />
+                                                <Button x:Name="PomodoroClearSoundBtn" Style="{StaticResource GhostButtonStyle}" Content="Varsayılana Dön"
+                                                        FontSize="11" Padding="8,5" Visibility="Collapsed"
+                                                        Click="PomodoroClearSound_Click" />
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Border>
+                                </StackPanel>
+                            </ScrollViewer>
+
+                            <!-- Footer -->
+                            <Grid Grid.Row="2" Margin="0,12,0,0">
+                                <TextBlock x:Name="PomodoroTodayStatsText"
+                                           Text="Bugün: 0 odak seansı · +0 ELO"
+                                           FontSize="11.5" FontWeight="Medium"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                           VerticalAlignment="Center" />
+                                <Button Style="{StaticResource PrimaryButtonStyle}" Content="Arka Planda Bırak"
+                                        HorizontalAlignment="Right" Padding="14,7"
+                                        Click="ClosePomodoro_Click" />
+                            </Grid>
+                        </Grid>
+                    </Border>
+                </Grid>
+
+                <!-- ================= OVERLAY: ADDICTIONS & LIMITS (BAĞIMLILIKLAR) ================= -->
+                <Grid x:Name="AddictionsOverlay" Grid.RowSpan="4" Background="{DynamicResource OverlayScrimBrush}" Visibility="Collapsed">
+                    <Border Background="{DynamicResource PanelBgBrush}"
+                            BorderBrush="{DynamicResource BorderBrushMain}"
+                            BorderThickness="1"
+                            CornerRadius="16"
+                            Padding="18"
+                            Margin="20"
+                            MaxWidth="960"
+                            MaxHeight="700"
+                            HorizontalAlignment="Stretch"
+                            VerticalAlignment="Stretch">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+
+                            <!-- Header -->
+                            <Grid Grid.Row="0" Margin="0,0,0,10">
+                                <StackPanel>
+                                    <TextBlock Text="Bağımlılıklar &amp; Limitler" FontSize="16" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource TextPrimaryBrush}" />
+                                    <TextBlock Text="Temiz günlerde +ELO kazan, limit aşımı veya bozulmada -ELO düşer · Geri alınca ELO farkı eksiksiz düzelir"
+                                               FontSize="11.2" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,0" />
+                                </StackPanel>
+
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                    <Button Style="{StaticResource PrimaryButtonStyle}"
+                                            Content="+ Yeni Kart Ekle"
+                                            Padding="12,6" Margin="0,0,8,0"
+                                            Click="AddictionNewCard_Click" />
+                                    <Button Style="{StaticResource GhostButtonStyle}"
+                                            Content="✕" ToolTip="Kapat (Esc)"
+                                            Click="CloseAddictions_Click" />
+                                </StackPanel>
+                            </Grid>
+
+                            <!-- Date Navigation & Day ELO Summary -->
+                            <Grid Grid.Row="1" Margin="0,0,0,10">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Button Style="{StaticResource GhostButtonStyle}" Content="‹ Önceki Gün"
+                                            FontSize="11.5" Padding="8,4" Margin="0,0,4,0"
+                                            Click="AddictionsPrevDay_Click" />
+                                    <Button Style="{StaticResource GhostButtonStyle}" Content="Bugün"
+                                            FontSize="11.5" Padding="8,4" Margin="0,0,4,0"
+                                            Foreground="{DynamicResource AccentTextBrush}" FontWeight="SemiBold"
+                                            Click="AddictionsToday_Click" />
+                                    <Button Style="{StaticResource GhostButtonStyle}" Content="Sonraki Gün ›"
+                                            FontSize="11.5" Padding="8,4" Margin="0,0,10,0"
+                                            Click="AddictionsNextDay_Click" />
+                                    <TextBlock x:Name="AddictionsDateTitleText"
+                                               Text="8 Aralık 2026, Salı"
+                                               FontSize="13" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource TextPrimaryBrush}"
+                                               VerticalAlignment="Center" />
+                                </StackPanel>
+
+                                <Border HorizontalAlignment="Right" VerticalAlignment="Center"
+                                        Background="#18181B" BorderBrush="#3F3F46" BorderThickness="1"
+                                        CornerRadius="8" Padding="10,4">
+                                    <TextBlock x:Name="AddictionsDayEloSummaryText"
+                                               Text="Seçili gün net: 0 ELO"
+                                               FontSize="11.5" FontWeight="Bold"
+                                               Foreground="#D4D4D8" />
+                                </Border>
+                            </Grid>
+
+                            <!-- Collapsible Inline Add / Edit Addiction Card Editor -->
+                            <Border x:Name="AddictionEditorBorder"
+                                    Grid.Row="2"
+                                    Visibility="Collapsed"
+                                    Background="#18181B"
+                                    BorderBrush="#3F3F46"
+                                    BorderThickness="1"
+                                    CornerRadius="12"
+                                    Padding="14,12"
+                                    Margin="0,0,0,10">
+                                <StackPanel>
+                                    <Grid Margin="0,0,0,8">
+                                        <TextBlock x:Name="AddictionEditorTitleText" Text="Yeni Takip Kartı"
+                                                   FontSize="13" FontWeight="SemiBold" Foreground="#FFFFFF" />
+                                        <Button Style="{StaticResource GhostButtonStyle}" Content="✕"
+                                                Padding="6,2" HorizontalAlignment="Right"
+                                                Click="AddictionEditorCancel_Click" />
+                                    </Grid>
+
+                                    <Grid Margin="0,0,0,8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="1.4*" />
+                                            <ColumnDefinition Width="10" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+
+                                        <StackPanel Grid.Column="0">
+                                            <TextBlock Text="KART ADI" FontSize="9.5" FontWeight="Bold" Foreground="#A1A1AA" Margin="0,0,0,3" />
+                                            <TextBox x:Name="AddictionNameBox" Style="{StaticResource CleanTextBoxStyle}" Padding="8,5" FontSize="12" />
+                                        </StackPanel>
+
+                                        <StackPanel Grid.Column="2">
+                                            <TextBlock Text="TAKİP TİPİ" FontSize="9.5" FontWeight="Bold" Foreground="#A1A1AA" Margin="0,0,0,4" />
+                                            <StackPanel Orientation="Horizontal">
+                                                <RadioButton x:Name="AddictionTypeCounter" GroupName="AddictionType" Style="{StaticResource PriorityPillStyle}"
+                                                             Content="Sayaç / Maliyet" Margin="0,0,5,0" IsChecked="True" Checked="AddictionType_Changed" />
+                                                <RadioButton x:Name="AddictionTypeCleanStreak" GroupName="AddictionType" Style="{StaticResource PriorityPillStyle}"
+                                                             Content="Temiz Seri" Margin="0,0,5,0" Checked="AddictionType_Changed" />
+                                                <RadioButton x:Name="AddictionTypeDuration" GroupName="AddictionType" Style="{StaticResource PriorityPillStyle}"
+                                                             Content="Süre Limiti" Checked="AddictionType_Changed" />
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Grid>
+
+                                    <Grid Margin="0,0,0,8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="8" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="8" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="8" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="8" />
+                                            <ColumnDefinition Width="82" />
+                                            <ColumnDefinition Width="8" />
+                                            <ColumnDefinition Width="82" />
+                                        </Grid.ColumnDefinitions>
+
+                                        <StackPanel x:Name="AddictionUnitField" Grid.Column="0">
+                                            <TextBlock Text="BİRİM" FontSize="9.5" FontWeight="Bold" Foreground="#A1A1AA" Margin="0,0,0,3" />
+                                            <TextBox x:Name="AddictionUnitBox" Style="{StaticResource CleanTextBoxStyle}" Padding="8,5" Text="Dal" />
+                                        </StackPanel>
+                                        <StackPanel x:Name="AddictionPackSizeField" Grid.Column="2">
+                                            <TextBlock Text="PAKET ADEDİ" FontSize="9.5" FontWeight="Bold" Foreground="#A1A1AA" Margin="0,0,0,3" />
+                                            <TextBox x:Name="AddictionPackSizeBox" Style="{StaticResource CleanTextBoxStyle}" Padding="8,5" Text="1" />
+                                        </StackPanel>
+                                        <StackPanel x:Name="AddictionPriceField" Grid.Column="4">
+                                            <TextBlock x:Name="AddictionPriceLabelText" Text="PAKET / BİRİM FİYAT (TL)" FontSize="9.5" FontWeight="Bold" Foreground="#A1A1AA" Margin="0,0,0,3" />
+                                            <TextBox x:Name="AddictionPriceBox" Style="{StaticResource CleanTextBoxStyle}" Padding="8,5" Text="0" />
+                                        </StackPanel>
+                                        <StackPanel x:Name="AddictionLimitField" Grid.Column="6">
+                                            <TextBlock x:Name="AddictionLimitLabelText" Text="GÜNLÜK LİMİT" FontSize="9.5" FontWeight="Bold" Foreground="#A1A1AA" Margin="0,0,0,3" />
+                                            <TextBox x:Name="AddictionLimitBox" Style="{StaticResource CleanTextBoxStyle}" Padding="8,5" Text="0" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="8">
+                                            <TextBlock Text="TEMİZ (+ELO)" FontSize="9.5" FontWeight="Bold" Foreground="#4ADE80" Margin="0,0,0,3" />
+                                            <TextBox x:Name="AddictionCleanEloBox" Style="{StaticResource CleanTextBoxStyle}" Padding="8,5" Text="15" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="10">
+                                            <TextBlock Text="CEZA (-ELO)" FontSize="9.5" FontWeight="Bold" Foreground="#F87171" Margin="0,0,0,3" />
+                                            <TextBox x:Name="AddictionPenaltyEloBox" Style="{StaticResource CleanTextBoxStyle}" Padding="8,5" Text="20" />
+                                        </StackPanel>
+                                    </Grid>
+
+                                    <Grid>
+                                        <TextBlock x:Name="AddictionEditorFeedbackText" FontSize="11" Foreground="#F87171" VerticalAlignment="Center" />
+                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                            <Button x:Name="AddictionDeleteBtn" Style="{StaticResource GhostButtonStyle}" Content="Sil"
+                                                    Foreground="{DynamicResource DangerTextBrush}" Margin="0,0,6,0" Visibility="Collapsed"
+                                                    Click="AddictionEditorDelete_Click" />
+                                            <Button Style="{StaticResource GhostButtonStyle}" Content="İptal" Margin="0,0,6,0"
+                                                    Click="AddictionEditorCancel_Click" />
+                                            <Button Style="{StaticResource PrimaryButtonStyle}" Content="Kaydet" Padding="14,6"
+                                                    Click="AddictionEditorSave_Click" />
+                                        </StackPanel>
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Cards Grid -->
+                            <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                <UniformGrid x:Name="AddictionsCardsGrid" Columns="2" VerticalAlignment="Top" Margin="0,0,4,0" />
+                            </ScrollViewer>
                         </Grid>
                     </Border>
                 </Grid>

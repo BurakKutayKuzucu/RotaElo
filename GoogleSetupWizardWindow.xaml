@@ -1,0 +1,202 @@
+<Window x:Class="RotaElo.GoogleSetupWizardWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="RotaElo · Google Takvim &amp; Görevler Kurulum Sihirbazı"
+        Width="580" Height="560"
+        WindowStartupLocation="CenterOwner"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        ResizeMode="NoResize"
+        KeyDown="Window_KeyDown">
+
+    <Border Margin="8"
+            Background="{DynamicResource PanelBgBrush}"
+            BorderBrush="{DynamicResource BorderBrushMain}"
+            BorderThickness="1"
+            CornerRadius="16"
+            ClipToBounds="True">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <!-- Pure-Black Draggable Header -->
+            <Border Grid.Row="0"
+                    Background="#000000"
+                    BorderBrush="#1E2024"
+                    BorderThickness="0,0,0,1"
+                    Padding="18,12"
+                    MouseLeftButtonDown="Header_MouseLeftButtonDown">
+                <Grid>
+                    <StackPanel>
+                        <TextBlock Text="Google Takvim &amp; Görevler Kurulum Sihirbazı"
+                                   FontSize="15" FontWeight="SemiBold" Foreground="#F2F3F5" />
+                        <TextBlock x:Name="StepSubtitleText"
+                                   Text="Adım 1 / 4 · Google Cloud &amp; API'ler"
+                                   FontSize="11.2" Foreground="{DynamicResource AccentTextBrush}" Margin="0,2,0,0" />
+                    </StackPanel>
+                    <Button Style="{StaticResource TitleBarActionButtonStyle}"
+                            Content="✕" Width="30" Padding="0"
+                            HorizontalAlignment="Right" VerticalAlignment="Center"
+                            ToolTip="Kapat" Click="CloseButton_Click" />
+                </Grid>
+            </Border>
+
+            <!-- 4-Step Progress Bar -->
+            <UniformGrid Grid.Row="1" Columns="4" Margin="20,14,20,6">
+                <Border x:Name="StepBar1" Height="4" CornerRadius="2" Background="{DynamicResource AccentBrush}" Margin="0,0,4,0" />
+                <Border x:Name="StepBar2" Height="4" CornerRadius="2" Background="{DynamicResource TrackBgBrush}" Margin="2,0,2,0" />
+                <Border x:Name="StepBar3" Height="4" CornerRadius="2" Background="{DynamicResource TrackBgBrush}" Margin="2,0,2,0" />
+                <Border x:Name="StepBar4" Height="4" CornerRadius="2" Background="{DynamicResource TrackBgBrush}" Margin="4,0,0,0" />
+            </UniformGrid>
+
+            <!-- Step Content Area -->
+            <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="20,10,20,10">
+                <StackPanel Margin="0,0,4,0">
+
+                    <!-- STEP 1: GOOGLE CLOUD & APIS -->
+                    <StackPanel x:Name="Step1Panel">
+                        <TextBlock Text="1. Google Cloud Projesi ve API'leri Etkinleştir"
+                                   FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8" />
+                        <TextBlock Text="RotaElo, telefonundaki Google Takvim ve Google Tasks ile tamamen kendi kişisel Google Cloud projen üzerinden doğrudan konuşur (aracı sunucu yoktur)."
+                                   FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,12" />
+
+                        <Border Background="{DynamicResource SubtleSurfaceBrush}"
+                                BorderBrush="{DynamicResource BorderBrushSoft}" BorderThickness="1"
+                                CornerRadius="10" Padding="12" Margin="0,0,0,12">
+                            <StackPanel>
+                                <TextBlock Text="Yapılacaklar:" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,5" />
+                                <TextBlock Text="1) Google Cloud Console'u aç ve yeni bir proje oluştur (ör. RotaElo)." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,4" />
+                                <TextBlock Text="2) APIs &amp; Services → Library bölümünden 'Google Calendar API'yi Etkinleştir (Enable)." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,4" />
+                                <TextBlock Text="3) Aynı yerden 'Google Tasks API'yi de Etkinleştir (Enable)." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Border>
+
+                        <WrapPanel Margin="0,0,0,8">
+                            <Button Style="{StaticResource PrimaryButtonStyle}"
+                                    Content="Google Cloud Console'u Aç ↗"
+                                    Padding="13,7" Margin="0,0,8,6"
+                                    Click="OpenCloudConsole_Click" />
+                            <Button Style="{StaticResource GhostButtonStyle}"
+                                    Content="Calendar API'yi Aç ↗"
+                                    Foreground="{DynamicResource AccentTextBrush}"
+                                    Margin="0,0,6,6" Click="OpenCalendarApi_Click" />
+                            <Button Style="{StaticResource GhostButtonStyle}"
+                                    Content="Tasks API'yi Aç ↗"
+                                    Foreground="{DynamicResource AccentTextBrush}"
+                                    Margin="0,0,0,6" Click="OpenTasksApi_Click" />
+                        </WrapPanel>
+                    </StackPanel>
+
+                    <!-- STEP 2: OAUTH CONSENT SCREEN -->
+                    <StackPanel x:Name="Step2Panel" Visibility="Collapsed">
+                        <TextBlock Text="2. OAuth İzin Ekranı &amp; Test Kullanıcısı"
+                                   FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8" />
+                        <TextBlock Text="Kendi hesabının bağlanabilmesi için OAuth İzin Ekranını (Consent Screen) 1 dakikalık ayarla tanımla:"
+                                   FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,12" />
+
+                        <Border Background="{DynamicResource SubtleSurfaceBrush}"
+                                BorderBrush="{DynamicResource BorderBrushSoft}" BorderThickness="1"
+                                CornerRadius="10" Padding="12" Margin="0,0,0,12">
+                            <StackPanel>
+                                <TextBlock Text="1) APIs &amp; Services → OAuth consent screen ekranını aç." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,4" />
+                                <TextBlock Text="2) User Type olarak mutlaka 'External' seç ve uygulama adına 'RotaElo' yaz." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,4" />
+                                <TextBlock Text="3) Audience / Test users bölümüne kendi Gmail adresini ekle ve kaydet." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border Background="{DynamicResource StreakSoftBgBrush}"
+                                BorderBrush="{DynamicResource StreakSoftBorderBrush}" BorderThickness="1"
+                                CornerRadius="10" Padding="11,9" Margin="0,0,0,12">
+                            <TextBlock Text="ÖNEMLİ UYARI: Uygulama 'Testing' modunda kalacağı için Test users listesine kendi Gmail adresini eklemezsen Google 'Access blocked (403)' hatası verir. Kendi adresini eklemek ücretsizdir ve doğrulama (verification) gerektirmez."
+                                       FontSize="11.3" Foreground="{DynamicResource StreakTextBrush}" TextWrapping="Wrap" />
+                        </Border>
+
+                        <Button Style="{StaticResource PrimaryButtonStyle}"
+                                Content="OAuth İzin Ekranını Aç ↗"
+                                HorizontalAlignment="Left" Padding="13,7"
+                                Click="OpenConsentScreen_Click" />
+                    </StackPanel>
+
+                    <!-- STEP 3: CLIENT ID & CLIENT SECRET / CREDENTIALS.JSON -->
+                    <StackPanel x:Name="Step3Panel" Visibility="Collapsed">
+                        <TextBlock Text="3. OAuth İstemci Bilgileri (Desktop App)"
+                                   FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8" />
+                        <TextBlock Text="APIs &amp; Services → Credentials → Create Credentials → OAuth client ID → 'Desktop app' oluştur. İndirdiğin credentials.json dosyasını seçebilir veya aşağıya yapıştırabilirsin."
+                                   FontSize="11.8" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,10" />
+
+                        <WrapPanel Margin="0,0,0,12">
+                            <Button Style="{StaticResource PrimaryButtonStyle}"
+                                    Content="credentials.json Seç ve Doldur"
+                                    Padding="12,6" Margin="0,0,8,6"
+                                    Click="ImportCredentialsJson_Click" />
+                            <Button Style="{StaticResource GhostButtonStyle}"
+                                    Content="Credentials Sayfasını Aç ↗"
+                                    Foreground="{DynamicResource AccentTextBrush}"
+                                    Margin="0,0,0,6" Click="OpenCredentialsPage_Click" />
+                        </WrapPanel>
+
+                        <TextBlock Text="Client ID" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" />
+                        <TextBox x:Name="ClientIdBox" Style="{StaticResource CleanTextBoxStyle}" FontSize="11.5" Margin="0,0,0,10" />
+
+                        <TextBlock Text="Client Secret (Windows DPAPI ile şifrelenir)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" />
+                        <PasswordBox x:Name="ClientSecretBox"
+                                     Background="{DynamicResource InputBgBrush}"
+                                     Foreground="{DynamicResource TextPrimaryBrush}"
+                                     BorderBrush="{DynamicResource BorderBrushMain}"
+                                     BorderThickness="1" Padding="9,6" Margin="0,0,0,8" />
+
+                        <TextBlock x:Name="Step3FeedbackText" FontSize="11.2" TextWrapping="Wrap"
+                                   Foreground="{DynamicResource TextSecondaryBrush}" />
+                    </StackPanel>
+
+                    <!-- STEP 4: CONNECT & VERIFY -->
+                    <StackPanel x:Name="Step4Panel" Visibility="Collapsed">
+                        <TextBlock Text="4. Google Hesabına Bağlan ve Doğrula"
+                                   FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8" />
+                        <TextBlock Text="Aşağıdaki butona bastığında tarayıcında Google OAuth onay sayfası açılacak. Onayladıktan sonra tokenlar Windows DPAPI ile şifrelenir ve hesabında 'RotaElo' takvimi ile 'RotaElo' görev listesi otomatik oluşturulur."
+                                   FontSize="11.8" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,14" />
+
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+                            <Button x:Name="ConnectGoogleBtn"
+                                    Style="{StaticResource PrimaryButtonStyle}"
+                                    Content="Google ile Bağlan"
+                                    Padding="16,8" FontSize="12.5"
+                                    Click="ConnectGoogle_Click" />
+                        </StackPanel>
+
+                        <Border x:Name="Step4StatusBox"
+                                Background="{DynamicResource SubtleSurfaceBrush}"
+                                BorderBrush="{DynamicResource BorderBrushSoft}"
+                                BorderThickness="1" CornerRadius="10" Padding="12"
+                                Visibility="Collapsed">
+                            <TextBlock x:Name="Step4StatusText" FontSize="11.8" TextWrapping="Wrap"
+                                       Foreground="{DynamicResource TextPrimaryBrush}" />
+                        </Border>
+                    </StackPanel>
+
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- Footer Navigation -->
+            <Border Grid.Row="3" Background="{DynamicResource HeaderBgBrush}"
+                    BorderBrush="{DynamicResource BorderBrushSoft}" BorderThickness="0,1,0,0"
+                    Padding="20,12">
+                <Grid>
+                    <Button Style="{StaticResource GhostButtonStyle}" Content="İptal"
+                            HorizontalAlignment="Left" Click="CloseButton_Click" />
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                        <Button x:Name="BackBtn" Style="{StaticResource GhostButtonStyle}" Content="‹ Geri"
+                                Margin="0,0,6,0" Visibility="Collapsed" Click="BackBtn_Click" />
+                        <Button x:Name="NextBtn" Style="{StaticResource PrimaryButtonStyle}" Content="İleri ›"
+                                Padding="16,7" Click="NextBtn_Click" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </Grid>
+    </Border>
+</Window>

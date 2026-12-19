@@ -1,11 +1,11 @@
 using Microsoft.Win32;
 
-namespace QuestDay.Services;
+namespace RotaElo.Services;
 
 public static class StartupService
 {
     private const string RunKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
-    private const string AppValueName = "QuestDay";
+    private const string AppValueName = "RotaElo";
 
     public static bool IsAutoStartEnabled()
     {

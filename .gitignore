@@ -22,7 +22,7 @@ x86/
 *.userosscache
 *.sln.docstates
 
-# QuestDay user data, backups, secrets & logs (NEVER commit!)
+# RotaElo user data, backups, secrets & logs (NEVER commit!)
 data.json
 data.json*
 *.bak
@@ -39,6 +39,9 @@ inbox_feed.json
 *.log
 .env
 .env.*
+!.env.example
+!web_pwa/.env.example
+web_pwa/config.js
 avatar.*
 custom_logo.*
 

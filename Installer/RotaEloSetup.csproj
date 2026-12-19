@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>RotaEloSetup</AssemblyName>
+    <RootNamespace>RotaEloSetup</RootNamespace>
+    <ApplicationIcon>..\Assets\rotaelo.ico</ApplicationIcon>
+    <Version>1.0.0</Version>
+    <Description>RotaElo Kurulum Sihirbazı</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Resource Include="..\Assets\rotaelo_logo.png">
+      <Link>Assets\rotaelo_logo.png</Link>
+    </Resource>
+    <EmbeddedResource Include="..\bin\Release\net10.0-windows\RotaElo.exe" LogicalName="Payload.RotaElo.exe" />
+    <EmbeddedResource Include="..\bin\Release\net10.0-windows\RotaElo.dll" LogicalName="Payload.RotaElo.dll" />
+    <EmbeddedResource Include="..\bin\Release\net10.0-windows\RotaElo.deps.json" LogicalName="Payload.RotaElo.deps.json" />
+    <EmbeddedResource Include="..\bin\Release\net10.0-windows\RotaElo.runtimeconfig.json" LogicalName="Payload.RotaElo.runtimeconfig.json" />
+    <EmbeddedResource Include="..\Assets\rotaelo.ico" LogicalName="Payload.rotaelo.ico" />
+  </ItemGroup>
+
+</Project>

@@ -3,9 +3,9 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
-using QuestDay.Models;
+using RotaElo.Models;
 
-namespace QuestDay.Services;
+namespace RotaElo.Services;
 
 /// <summary>
 /// Pure Win32 Shell_NotifyIconW system tray service attached directly to MainWindow's HwndSource.
@@ -76,7 +76,7 @@ public sealed class TrayService : IDisposable
     private HwndSource? _hwndSource;
     private IntPtr _hwnd;
     private IntPtr _hIcon;
-    private string _tooltip = "QuestDay · RPG Takvim & Görev Widget'ı";
+    private string _tooltip = "RotaElo · RPG Takvim & Görev Widget'ı";
     private bool _isAdded;
     private bool _disposed;
 
@@ -107,7 +107,7 @@ public sealed class TrayService : IDisposable
     public void UpdateTooltip(int level, string rankTitle, int todayPercent)
     {
         if (_disposed || _hwnd == IntPtr.Zero) return;
-        string text = $"QuestDay · Lv.{level} {rankTitle} (Bugün %{todayPercent})";
+        string text = $"RotaElo · Lv.{level} {rankTitle} (Bugün %{todayPercent})";
         _tooltip = text.Length <= 120 ? text : text[..120];
 
         if (!_isAdded)
@@ -204,7 +204,7 @@ public sealed class TrayService : IDisposable
         menu.Items.Add(Item("Her Zaman Üstte", () => PinModeRequested?.Invoke(WidgetPinMode.AlwaysOnTop)));
         menu.Items.Add(Item("Normal Pencere", () => PinModeRequested?.Invoke(WidgetPinMode.Normal)));
         menu.Items.Add(Sep());
-        menu.Items.Add(Item("QuestDay'den Çık", () => ExitRequested?.Invoke(), isDanger: true));
+        menu.Items.Add(Item("RotaElo'den Çık", () => ExitRequested?.Invoke(), isDanger: true));
 
         return menu;
     }
@@ -213,13 +213,13 @@ public sealed class TrayService : IDisposable
     {
         string appDataDir = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-            "QuestDay");
+            "RotaElo");
         string baseDir = AppContext.BaseDirectory;
         string[] candidateIcos =
         [
             Path.Combine(appDataDir, "custom_logo.ico"),
-            Path.Combine(baseDir, "questday.ico"),
-            Path.Combine(baseDir, "Assets", "questday.ico")
+            Path.Combine(baseDir, "rotaelo.ico"),
+            Path.Combine(baseDir, "Assets", "rotaelo.ico")
         ];
 
         foreach (string icoPath in candidateIcos)

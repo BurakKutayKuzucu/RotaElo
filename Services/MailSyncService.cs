@@ -5,9 +5,9 @@ using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using QuestDay.Models;
+using RotaElo.Models;
 
-namespace QuestDay.Services;
+namespace RotaElo.Services;
 
 /// <summary>
 /// Fetches recent (last 7 days) unseen school emails from either:

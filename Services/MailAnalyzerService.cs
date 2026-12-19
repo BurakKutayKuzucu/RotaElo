@@ -3,9 +3,9 @@ using System.Net.Http;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using QuestDay.Models;
+using RotaElo.Models;
 
-namespace QuestDay.Services;
+namespace RotaElo.Services;
 
 /// <summary>
 /// Analyzes school emails directly via Google Gemini REST API (gemini-3.5-flash-lite) using HttpClient

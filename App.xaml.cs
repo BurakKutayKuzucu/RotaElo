@@ -1,12 +1,12 @@
 using System.Threading;
 using System.Windows;
 
-namespace QuestDay;
+namespace RotaElo;
 
 public partial class App : System.Windows.Application
 {
-    private const string MutexName = "QuestDay_SingleInstance_Mutex_v1";
-    private const string WakeEventName = "QuestDay_WakeUp_Event_v1";
+    private const string MutexName = "RotaElo_SingleInstance_Mutex_v1";
+    private const string WakeEventName = "RotaElo_WakeUp_Event_v1";
 
     private Mutex? _singleInstanceMutex;
     private bool _ownsMutex;
@@ -62,7 +62,7 @@ public partial class App : System.Windows.Application
         })
         {
             IsBackground = true,
-            Name = "QuestDayWakeListener"
+            Name = "RotaEloWakeListener"
         };
         _wakeListenerThread.Start();
     }

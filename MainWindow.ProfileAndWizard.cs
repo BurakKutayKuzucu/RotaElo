@@ -4,10 +4,10 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
-using QuestDay.Models;
-using QuestDay.Services;
+using RotaElo.Models;
+using RotaElo.Services;
 
-namespace QuestDay;
+namespace RotaElo;
 
 public partial class MainWindow
 {
@@ -101,7 +101,7 @@ public partial class MainWindow
 
     private ImageSource LoadAvatarImageSource()
     {
-        // Priority: 1) User-chosen profile avatar -> 2) Local custom_logo.png in AppData -> 3) Embedded QuestDay logo
+        // Priority: 1) User-chosen profile avatar -> 2) Local custom_logo.png in AppData -> 3) Embedded RotaElo logo
         string localCustomLogo = Path.Combine(_storage.DataDirectory, "custom_logo.png");
         string[] candidates = [_data.Settings.CustomAvatarPath, localCustomLogo];
 
@@ -122,23 +122,23 @@ public partial class MainWindow
             catch { }
         }
 
-        return new BitmapImage(new Uri("pack://application:,,,/Assets/questday_logo.png", UriKind.Absolute));
+        return new BitmapImage(new Uri("pack://application:,,,/Assets/rotaelo_logo.png", UriKind.Absolute));
     }
 
     private void RenderProfileView()
     {
         var profile = RpgEngine.CalculateProfile(_data, _today);
+        var eloInfo = EloService.GetCurrentLevelInfo(_data, _today);
         var stats = RpgEngine.CalculateProfileAnalytics(_data, _today);
 
         // Identity header
-        ProfileHeaderRankText.Text = $"Lv. {profile.Level} · {profile.RankTitle}";
         ProfileAvatarImage.Source = LoadAvatarImageSource();
 
         string displayName = string.IsNullOrWhiteSpace(_data.Settings.DisplayName)
-            ? "QuestDay Kullanıcısı"
+            ? "RotaElo Kullanıcısı"
             : _data.Settings.DisplayName.Trim();
         string subtitle = string.IsNullOrWhiteSpace(_data.Settings.ProfileSubtitle)
-            ? $"{profile.RankTitle} · Seviye {profile.Level}"
+            ? $"FACEIT Level {eloInfo.Level} · {FormatEloNumber(eloInfo.Elo)} ELO"
             : _data.Settings.ProfileSubtitle.Trim();
         string statusNote = _data.Settings.StatusNote?.Trim() ?? string.Empty;
 
@@ -147,15 +147,7 @@ public partial class MainWindow
         ProfileStatusNoteText.Text = statusNote;
         ProfileStatusNoteText.Visibility = string.IsNullOrWhiteSpace(statusNote) ? Visibility.Collapsed : Visibility.Visible;
 
-        int remainingToNext = Math.Max(0, profile.XpRequiredForNextLevel - profile.XpIntoCurrentLevel);
-        ProfileXpDetailText.Text = $"{profile.TotalXp} Toplam XP · Sonraki seviyeye {remainingToNext} XP";
-        ProfileXpRatioText.Text = $"{profile.XpIntoCurrentLevel} / {profile.XpRequiredForNextLevel} XP";
-
-        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(() =>
-        {
-            if (ProfileXpBarFill.Parent is FrameworkElement parent && parent.ActualWidth > 0)
-                ProfileXpBarFill.Width = Math.Clamp(parent.ActualWidth * (profile.LevelProgressPercent / 100.0), 0, parent.ActualWidth);
-        }));
+        RenderProfileFaceitCard(eloInfo);
 
         // KPI cards
         ProfileWeekCountText.Text = stats.WeekCompletedCount.ToString();
@@ -165,7 +157,9 @@ public partial class MainWindow
         ProfileAvg30Text.Text = $"%{stats.AverageLast30DaysPercent}";
         ProfileRoadmapSummaryText.Text = $"Yol Haritası: {stats.TotalRoadmapDone}/{stats.TotalRoadmapItems}";
 
-        // Heatmap, Category breakdown, Habit report, Badges
+        // Weekly Pomodoro & Addictions cards, Heatmap, Category breakdown, Habit report, Badges
+        RenderProfileWeeklyPomodoroCard();
+        RenderProfileWeeklyAddictionsCard();
         RenderProfileHeatmap(stats.HeatmapCells);
         RenderProfileCategories(stats.CategoryBreakdown, stats.TotalRoadmapDone, stats.TotalRoadmapItems);
         RenderProfileHabitReports(stats.HabitReports);
@@ -183,6 +177,8 @@ public partial class MainWindow
             : $"Aktif etiket: {imapLabel} · Kaynak: {sourceLabel} · Bekleyen: {_data.PendingMailItems.Count}";
         bool autoStart = StartupService.IsAutoStartEnabled();
         ProfileStartupStatusText.Text = $"Windows Başlangıç: {(autoStart ? "Açık (Otomatik)" : "Kapalı")}";
+
+        RenderProfileGoogleCard();
     }
 
     private void RenderProfileHeatmap(List<HeatmapCell> cells)
@@ -218,7 +214,7 @@ public partial class MainWindow
                 ? $"{dateLabel} · Gelecek"
                 : cell.TotalCount == 0 && cell.CompletedCount == 0
                     ? $"{dateLabel} · Kayıt yok"
-                    : $"{dateLabel} · %{cell.CompletionPercent} ({cell.CompletedCount}/{cell.TotalCount} tamamlandı, +{cell.EarnedPoints} XP)";
+                    : $"{dateLabel} · %{cell.CompletionPercent} ({cell.CompletedCount}/{cell.TotalCount} tamamlandı, +{cell.EarnedPoints} ELO)";
 
             var box = new Border
             {
@@ -484,9 +480,9 @@ public partial class MainWindow
     {
         var dlg = new Microsoft.Win32.SaveFileDialog
         {
-            Title = "QuestDay Yedeğini Dışa Aktar",
+            Title = "RotaElo Yedeğini Dışa Aktar",
             Filter = "JSON Yedeği (*.json)|*.json",
-            FileName = $"questday_backup_{DateTime.Now:yyyy-MM-dd}.json"
+            FileName = $"rotaelo_backup_{DateTime.Now:yyyy-MM-dd}.json"
         };
 
         if (dlg.ShowDialog() != true) return;
@@ -510,14 +506,14 @@ public partial class MainWindow
     {
         var dlg = new Microsoft.Win32.OpenFileDialog
         {
-            Title = "QuestDay Yedeğinden Geri Yükle",
+            Title = "RotaElo Yedeğinden Geri Yükle",
             Filter = "JSON Yedeği (*.json)|*.json|Tüm Dosyalar (*.*)|*.*"
         };
 
         if (dlg.ShowDialog() != true) return;
 
         var confirm = MessageBox.Show(
-            "Seçilen yedek dosyası doğrulanıp mevcut QuestDay verilerinin yerine yüklenecek.\n\nMevcut verinin otomatik bir kopyası backups klasörüne saklanacaktır. Devam edilsin mi?",
+            "Seçilen yedek dosyası doğrulanıp mevcut RotaElo verilerinin yerine yüklenecek.\n\nMevcut verinin otomatik bir kopyası backups klasörüne saklanacaktır. Devam edilsin mi?",
             "Yedekten Geri Yükle",
             MessageBoxButton.YesNo,
             MessageBoxImage.Question);
@@ -624,9 +620,11 @@ public partial class MainWindow
         _data.MailSettings.SourceType = MailSourceType.GmailImap;
         _data.Settings.HasDismissedSetupWizard = true;
 
-        _secretStore.Save(new SecretBundle(
-            GeminiApiKey: string.IsNullOrWhiteSpace(geminiKey) ? existingSecrets.GeminiApiKey : geminiKey,
-            GmailAppPassword: string.IsNullOrWhiteSpace(cleanAppPass) ? existingSecrets.GmailAppPassword : cleanAppPass));
+        _secretStore.Save(existingSecrets with
+        {
+            GeminiApiKey = string.IsNullOrWhiteSpace(geminiKey) ? existingSecrets.GeminiApiKey : geminiKey,
+            GmailAppPassword = string.IsNullOrWhiteSpace(cleanAppPass) ? existingSecrets.GmailAppPassword : cleanAppPass
+        });
 
         _storage.Save(_data);
         SetupWizardOverlay.Visibility = Visibility.Collapsed;
@@ -819,7 +817,7 @@ public partial class MainWindow
         QuickPasteResultsPanel.Children.Clear();
         QuickPasteAddAllBtn.Visibility = _quickPasteCaptured.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
 
-        foreach (var item in _quickPasteCaptured.ToList())
+        foreach (var item in RpgEngine.SortPendingMailItems(_quickPasteCaptured))
         {
             var card = new Border
             {
@@ -840,10 +838,10 @@ public partial class MainWindow
             bool isEvent = resolvedKind == EntryKind.Reminder || resolvedKind == EntryKind.BonusEvent;
             string typeTag = isEvent ? "EVENT" : "TO DO";
             string badge = resolvedKind == EntryKind.BonusEvent
-                ? $"{typeTag} · Bonus +50 XP"
+                ? $"{typeTag} · Bonus +50 ELO"
                 : resolvedKind == EntryKind.Reminder
                     ? $"{typeTag} · {item.Classification}"
-                    : $"{typeTag} · {item.Classification} · +{item.SuggestedXp} XP";
+                    : $"{typeTag} · {item.Classification} · +{item.SuggestedXp} ELO";
             string timeRange = RpgEngine.FormatTimeRange(item.StartTime, item.EndTime);
             var parsedDate = RpgEngine.ParseDateKey(item.DateKey);
             var metaParts = new List<string> { parsedDate.ToString("d MMMM yyyy", TrCulture) };
@@ -931,5 +929,200 @@ public partial class MainWindow
 
         QuickPasteStatusText.Text = $"{added} kayıt takvime eklendi!";
         QuickPasteStatusText.Foreground = ResBrush("SuccessTextBrush");
+    }
+
+    // ==================== MULTI-STEP DAILY TARGET UI HELPERS ====================
+
+    private void NewTaskTargetOrXp_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (NewTaskPointsBox == null || NewTaskTargetCountBox == null || NewTaskTotalXpPreviewText == null) return;
+        UpdateTotalXpPreview(NewTaskPointsBox, NewTaskTargetCountBox, NewTaskTotalXpPreviewText);
+    }
+
+    private void NewHabitTargetOrXp_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (NewHabitPointsBox == null || NewHabitTargetCountBox == null || NewHabitTotalXpPreviewText == null) return;
+        UpdateTotalXpPreview(NewHabitPointsBox, NewHabitTargetCountBox, NewHabitTotalXpPreviewText);
+    }
+
+    private void EditTargetOrXp_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (EditPointsBox == null || EditTargetCountBox == null || EditTotalXpPreviewText == null) return;
+        UpdateTotalXpPreview(EditPointsBox, EditTargetCountBox, EditTotalXpPreviewText);
+    }
+
+    private static void UpdateTotalXpPreview(TextBox xpBox, TextBox targetBox, TextBlock previewText)
+    {
+        if (int.TryParse(targetBox.Text.Trim(), out int target) && target > 1 && target <= 20 &&
+            int.TryParse(xpBox.Text.Trim(), out int stepXp) && stepXp > 0)
+        {
+            int clampedXp = RpgEngine.ClampPoints(stepXp);
+            previewText.Text = $"{target} × {clampedXp} = {target * clampedXp} ELO";
+            previewText.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            previewText.Text = string.Empty;
+            previewText.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    private FrameworkElement CreatePartialProgressBar(int completed, int target, bool isDone)
+    {
+        double ratio = target > 0 ? Math.Clamp(completed * 1.0 / target, 0.0, 1.0) : 0.0;
+        var track = new Grid
+        {
+            Height = 3.5,
+            Margin = new Thickness(0, 5, 0, 0)
+        };
+        track.Children.Add(new Border
+        {
+            CornerRadius = new CornerRadius(2),
+            Background = ResBrush("TrackBgBrush")
+        });
+
+        if (ratio > 0)
+        {
+            var barGrid = new Grid();
+            barGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(ratio, GridUnitType.Star) });
+            barGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Math.Max(0.0001, 1.0 - ratio), GridUnitType.Star) });
+            var fill = new Border
+            {
+                CornerRadius = new CornerRadius(2),
+                Background = isDone ? HexBrush("#22C55E") : ResBrush("AccentBrush")
+            };
+            Grid.SetColumn(fill, 0);
+            barGrid.Children.Add(fill);
+            track.Children.Add(barGrid);
+        }
+
+        return track;
+    }
+
+    private FrameworkElement CreateMultiStepXpPill(int earnedXp, int totalXp, bool isDone)
+    {
+        bool hasPartial = !isDone && earnedXp > 0;
+        string text = isDone
+            ? $"+{earnedXp} ELO"
+            : hasPartial
+                ? $"+{earnedXp}/{totalXp} ELO"
+                : $"0/{totalXp} ELO";
+
+        return new Border
+        {
+            Background = isDone
+                ? ResBrush("SuccessSoftBgBrush")
+                : hasPartial
+                    ? ResBrush("AccentSoftBgBrush")
+                    : ResBrush("SubtleSurfaceBrush"),
+            BorderBrush = isDone
+                ? ResBrush("SuccessSoftBorderBrush")
+                : hasPartial
+                    ? ResBrush("AccentSoftBorderBrush")
+                    : ResBrush("BorderBrushSoft"),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(7, 2.5, 7, 2.5),
+            VerticalAlignment = VerticalAlignment.Center,
+            Child = new TextBlock
+            {
+                Text = text,
+                FontSize = 10.5,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = isDone
+                    ? ResBrush("SuccessTextBrush")
+                    : hasPartial
+                        ? ResBrush("AccentTextBrush")
+                        : ResBrush("TextMutedBrush")
+            }
+        };
+    }
+
+    private FrameworkElement CreateStepCounterControl(
+        int completed,
+        int target,
+        bool canIncrement,
+        bool canDecrement,
+        string disabledTooltip,
+        Action<int> onStep)
+    {
+        bool isDone = completed >= target;
+        bool hasPartial = !isDone && completed > 0;
+
+        var container = new Border
+        {
+            Background = ResBrush("SubtleSurfaceBrush"),
+            BorderBrush = isDone
+                ? ResBrush("SuccessSoftBorderBrush")
+                : hasPartial
+                    ? ResBrush("AccentSoftBorderBrush")
+                    : ResBrush("BorderBrushSoft"),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(2),
+            VerticalAlignment = VerticalAlignment.Center
+        };
+
+        var row = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+
+        var minusBtn = new Button
+        {
+            Style = (Style)FindResource("GhostButtonStyle"),
+            Content = "−",
+            FontSize = 12,
+            FontWeight = FontWeights.Bold,
+            Padding = new Thickness(6, 1, 6, 1),
+            MinWidth = 22,
+            IsEnabled = canDecrement,
+            Opacity = canDecrement ? 1.0 : 0.35,
+            ToolTip = canDecrement ? "1 adım geri al (ELO düşer)" : "Zaten 0"
+        };
+        minusBtn.Click += (_, _) => onStep(-1);
+        row.Children.Add(minusBtn);
+
+        var countText = new TextBlock
+        {
+            Text = $"{completed}/{target}",
+            FontSize = 11,
+            FontWeight = FontWeights.SemiBold,
+            MinWidth = 30,
+            TextAlignment = TextAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(2, 0, 2, 0),
+            Foreground = isDone
+                ? ResBrush("SuccessTextBrush")
+                : hasPartial
+                    ? ResBrush("AccentTextBrush")
+                    : ResBrush("TextPrimaryBrush")
+        };
+        row.Children.Add(countText);
+
+        var plusBtn = new Button
+        {
+            Style = (Style)FindResource("GhostButtonStyle"),
+            Content = "+",
+            FontSize = 12,
+            FontWeight = FontWeights.Bold,
+            Padding = new Thickness(6, 1, 6, 1),
+            MinWidth = 22,
+            IsEnabled = canIncrement,
+            Opacity = canIncrement ? 1.0 : 0.35,
+            Foreground = isDone ? ResBrush("SuccessTextBrush") : ResBrush("AccentTextBrush"),
+            ToolTip = isDone
+                ? "Günlük hedef tamamlandı"
+                : !canIncrement
+                    ? disabledTooltip
+                    : "1 adım tamamla (+ELO)"
+        };
+        ToolTipService.SetShowOnDisabled(plusBtn, true);
+        plusBtn.Click += (_, _) => onStep(+1);
+        row.Children.Add(plusBtn);
+
+        container.Child = row;
+        return container;
     }
 }

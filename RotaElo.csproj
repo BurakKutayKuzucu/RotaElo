@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <RetainVMGarbageCollection>false</RetainVMGarbageCollection>
+    <AssemblyName>RotaElo</AssemblyName>
+    <RootNamespace>RotaElo</RootNamespace>
+    <ApplicationIcon>Assets\rotaelo.ico</ApplicationIcon>
+    <Version>1.0.0</Version>
+    <Authors>RotaElo</Authors>
+    <Description>Masaüstü RPG Takvim ve Günlük Görev Widget'ı</Description>
+    <DefaultItemExcludes>$(DefaultItemExcludes);Installer\**;web_pwa\**;docs\**</DefaultItemExcludes>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\rotaelo_logo.png" />
+    <EmbeddedResource Include="Assets\rotaelo_logo.png" LogicalName="RotaElo.rotaelo_logo.png" />
+    <EmbeddedResource Include="Assets\rotaelo.ico" LogicalName="RotaElo.rotaelo.ico" />
+    <Content Include="Assets\Sounds\**" CopyToOutputDirectory="PreserveNewest" Condition="Exists('Assets\Sounds')" />
+  </ItemGroup>
+
+</Project>

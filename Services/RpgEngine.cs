@@ -1,6 +1,6 @@
-using QuestDay.Models;
+using RotaElo.Models;
 
-namespace QuestDay.Services;
+namespace RotaElo.Services;
 
 public static class RpgEngine
 {
@@ -29,6 +29,21 @@ public static class RpgEngine
             : DateOnly.FromDateTime(DateTime.Today);
 
     public static int ClampPoints(int points) => Math.Clamp(points, 1, 100000);
+
+    public static int ClampTargetCount(int targetCount) => Math.Clamp(targetCount, 1, 20);
+
+    public static int GetTaskEarnedPoints(ScheduledTask task)
+    {
+        if (task.Kind == EntryKind.Reminder) return 0;
+        int steps = Math.Clamp(task.CompletedCount, 0, ClampTargetCount(task.TargetCount));
+        return steps <= 0 ? 0 : steps * ClampPoints(task.Points);
+    }
+
+    public static int GetTaskPlannedPoints(ScheduledTask task)
+    {
+        if (task.Kind == EntryKind.Reminder) return 0;
+        return ClampTargetCount(task.TargetCount) * ClampPoints(task.Points);
+    }
 
     /// <summary>
     /// Validates and normalizes a time string to strict "HH:mm" format.
@@ -120,7 +135,7 @@ public static class RpgEngine
     {
         if (task.Kind == EntryKind.Reminder)
         {
-            task.IsCompleted = false;
+            task.CompletedCount = 0;
             task.CompletedAt = null;
             return false;
         }
@@ -128,9 +143,210 @@ public static class RpgEngine
         if (desiredCompleted && !CanCompleteOnDate(task.DateKey, todayOverride))
             return false;
 
-        task.IsCompleted = desiredCompleted;
-        task.CompletedAt = desiredCompleted ? DateTime.Now : null;
+        task.CompletedCount = desiredCompleted ? ClampTargetCount(task.TargetCount) : 0;
+        task.CompletedAt = task.IsCompleted ? DateTime.Now : null;
         return true;
+    }
+
+    /// <summary>
+    /// Increments (+1) or decrements (-1) a multi-step task's CompletedCount safely within [0, TargetCount].
+    /// </summary>
+    public static bool TryStepTask(ScheduledTask task, int delta, DateOnly? todayOverride = null)
+    {
+        if (task.Kind == EntryKind.Reminder || delta == 0)
+            return false;
+
+        if (delta > 0 && !CanCompleteOnDate(task.DateKey, todayOverride))
+            return false;
+
+        int target = ClampTargetCount(task.TargetCount);
+        int current = Math.Clamp(task.CompletedCount, 0, target);
+        int next = Math.Clamp(current + delta, 0, target);
+        if (next == current)
+            return false;
+
+        task.CompletedCount = next;
+        task.CompletedAt = task.IsCompleted ? DateTime.Now : null;
+        return true;
+    }
+
+    /// <summary>
+    /// Returns the number of completed steps for a habit on a specific date (backward-compatible with legacy data.json).
+    /// </summary>
+    public static int GetHabitCompletedCount(AppData data, DailyHabit habit, DateOnly date)
+    {
+        string dateKey = ToDateKey(date);
+        int target = ClampTargetCount(habit.TargetCount);
+
+        if (data.HabitCountsByDate != null &&
+            data.HabitCountsByDate.TryGetValue(dateKey, out var countMap) &&
+            countMap.TryGetValue(habit.Id, out int storedCount))
+        {
+            return Math.Clamp(storedCount, 0, target);
+        }
+
+        // Legacy fallback: if HabitCompletionsByDate has an entry but HabitCountsByDate doesn't, treat as fully completed
+        if (data.HabitCompletionsByDate.TryGetValue(dateKey, out var xpMap) &&
+            xpMap.TryGetValue(habit.Id, out int xp) && xp > 0)
+        {
+            return target;
+        }
+
+        return 0;
+    }
+
+    public static bool IsHabitFullyCompletedOn(AppData data, DailyHabit habit, DateOnly date) =>
+        GetHabitCompletedCount(data, habit, date) >= ClampTargetCount(habit.TargetCount);
+
+    /// <summary>
+    /// Returns true if the habit has at least 1 bonus step completed on an off/rest day.
+    /// </summary>
+    public static bool IsHabitBonusOnDate(AppData data, DailyHabit habit, DateOnly date)
+    {
+        if (GetHabitCompletedCount(data, habit, date) <= 0)
+            return false;
+
+        string dateKey = ToDateKey(date);
+        if (data.HabitBonusByDate != null &&
+            data.HabitBonusByDate.TryGetValue(dateKey, out var bonusSet) &&
+            bonusSet.Contains(habit.Id))
+        {
+            return true;
+        }
+
+        return !habit.IsDueOn(date);
+    }
+
+    public static int GetHabitEarnedPointsOn(AppData data, DailyHabit habit, DateOnly date)
+    {
+        string dateKey = ToDateKey(date);
+        if (data.HabitCompletionsByDate.TryGetValue(dateKey, out var xpMap) &&
+            xpMap.TryGetValue(habit.Id, out int earned))
+        {
+            return Math.Max(0, earned);
+        }
+        return 0;
+    }
+
+    /// <summary>
+    /// Increments (+1) or decrements (-1) a habit's step count on a given date with incremental per-step XP.
+    /// </summary>
+    public static bool TryStepHabit(AppData data, DailyHabit habit, DateOnly date, int delta, DateOnly? todayOverride = null)
+    {
+        if (delta == 0) return false;
+        DateOnly today = todayOverride ?? DateOnly.FromDateTime(DateTime.Today);
+        if (delta > 0 && !CanCompleteOnDate(date, today))
+            return false;
+
+        int target = ClampTargetCount(habit.TargetCount);
+        int current = GetHabitCompletedCount(data, habit, date);
+        int next = Math.Clamp(current + delta, 0, target);
+        if (next == current)
+            return false;
+
+        SetHabitCountOnDate(data, habit, date, next, today);
+        return true;
+    }
+
+    /// <summary>
+    /// Sets exact habit step count on a given date (0..TargetCount), updating per-step XP and daily counter cleanly.
+    /// </summary>
+    public static void SetHabitCountOnDate(AppData data, DailyHabit habit, DateOnly date, int count, DateOnly? todayOverride = null)
+    {
+        DateOnly today = todayOverride ?? DateOnly.FromDateTime(DateTime.Today);
+        string key = ToDateKey(date);
+        int target = ClampTargetCount(habit.TargetCount);
+        int clamped = Math.Clamp(count, 0, target);
+
+        data.HabitCountsByDate ??= [];
+        data.HabitBonusByDate ??= [];
+        bool isOffDay = !habit.IsDueOn(date);
+
+        if (clamped > 0 && data.HabitMissedByDate.TryGetValue(key, out var mSet))
+        {
+            mSet.Remove(habit.Id);
+            if (mSet.Count == 0) data.HabitMissedByDate.Remove(key);
+        }
+
+        if (clamped == 0)
+        {
+            if (data.HabitCountsByDate.TryGetValue(key, out var cMap))
+            {
+                cMap.Remove(habit.Id);
+                if (cMap.Count == 0) data.HabitCountsByDate.Remove(key);
+            }
+            if (data.HabitCompletionsByDate.TryGetValue(key, out var xpMap))
+            {
+                xpMap.Remove(habit.Id);
+                if (xpMap.Count == 0) data.HabitCompletionsByDate.Remove(key);
+            }
+            if (data.HabitBonusByDate.TryGetValue(key, out var bSet))
+            {
+                bSet.Remove(habit.Id);
+                if (bSet.Count == 0) data.HabitBonusByDate.Remove(key);
+            }
+        }
+        else
+        {
+            if (!data.HabitCountsByDate.TryGetValue(key, out var cMap))
+            {
+                cMap = [];
+                data.HabitCountsByDate[key] = cMap;
+            }
+            cMap[habit.Id] = clamped;
+
+            if (!data.HabitCompletionsByDate.TryGetValue(key, out var xpMap))
+            {
+                xpMap = [];
+                data.HabitCompletionsByDate[key] = xpMap;
+            }
+            xpMap[habit.Id] = Math.Max(0, clamped * ClampPoints(habit.Points));
+
+            if (isOffDay)
+            {
+                if (!data.HabitBonusByDate.TryGetValue(key, out var bSet))
+                {
+                    bSet = [];
+                    data.HabitBonusByDate[key] = bSet;
+                }
+                bSet.Add(habit.Id);
+            }
+            else if (data.HabitBonusByDate.TryGetValue(key, out var bSet))
+            {
+                bSet.Remove(habit.Id);
+                if (bSet.Count == 0) data.HabitBonusByDate.Remove(key);
+            }
+        }
+
+        if (date == today)
+        {
+            habit.CompletedCount = clamped;
+            habit.LastCompletedDateKey = key;
+        }
+    }
+
+    /// <summary>
+    /// Synchronizes each habit's CompletedCount with today's date (resets to 0 when the calendar day changes).
+    /// </summary>
+    public static void SyncDailyHabitCounters(AppData data, DateOnly? todayOverride = null)
+    {
+        DateOnly today = todayOverride ?? DateOnly.FromDateTime(DateTime.Today);
+        string todayKey = ToDateKey(today);
+
+        foreach (var habit in data.Habits)
+        {
+            habit.TargetCount = ClampTargetCount(habit.TargetCount);
+            int todayCount = GetHabitCompletedCount(data, habit, today);
+            habit.CompletedCount = todayCount;
+            habit.LastCompletedDateKey = todayKey;
+        }
+
+        foreach (var task in data.Tasks)
+        {
+            task.TargetCount = ClampTargetCount(task.TargetCount);
+            if (task.Kind == EntryKind.Reminder)
+                task.CompletedCount = 0;
+        }
     }
 
     /// <summary>
@@ -140,10 +356,11 @@ public static class RpgEngine
     {
         if (task.Kind == EntryKind.Reminder)
         {
-            task.IsCompleted = false;
+            task.CompletedCount = 0;
             task.CompletedAt = null;
             task.IsOptionalBonus = false;
             task.Points = 0;
+            task.TargetCount = 1;
             if (string.IsNullOrWhiteSpace(task.ColorHex))
                 task.ColorHex = GetColorForClassification(task.Category, task.Priority);
             return;
@@ -153,6 +370,7 @@ public static class RpgEngine
         {
             task.Kind = EntryKind.BonusEvent;
             task.IsOptionalBonus = true;
+            task.TargetCount = ClampTargetCount(task.TargetCount);
             if (string.IsNullOrWhiteSpace(task.Category))
                 task.Category = BonusEventCategory;
             task.ColorHex = BonusEventColorHex;
@@ -163,6 +381,7 @@ public static class RpgEngine
         // Standard Task (To-Do)
         task.Kind = EntryKind.Task;
         task.IsOptionalBonus = false;
+        task.TargetCount = ClampTargetCount(task.TargetCount);
         task.Points = ClampPoints(task.Points);
     }
 
@@ -250,25 +469,36 @@ public static class RpgEngine
         _ => ("Ölümsüz", "✨")
     };
 
-    public static RpgProfile CalculateProfile(AppData data, DateOnly? todayOverride = null)
+    public static int CalculateLegacyTotalXp(AppData data)
     {
-        DateOnly today = todayOverride ?? DateOnly.FromDateTime(DateTime.Today);
+        int taskXp = (data.Tasks ?? [])
+            .Where(t => t.Kind != EntryKind.Reminder)
+            .Sum(GetTaskEarnedPoints);
 
-        int taskXp = data.Tasks
-            .Where(t => t.Kind != EntryKind.Reminder && t.IsCompleted)
-            .Sum(t => ClampPoints(t.Points));
-
-        int habitXp = data.HabitCompletionsByDate
+        int habitXp = (data.HabitCompletionsByDate ?? [])
             .Values
             .SelectMany(dict => dict.Values)
             .Sum(p => Math.Max(0, p));
 
-        int roadmapXp = data.RoadmapTabs
+        int roadmapXp = (data.RoadmapTabs ?? [])
             .SelectMany(tab => tab.Items)
             .Where(item => item.Status == CheckStatus.Done)
             .Sum(item => ClampPoints(item.Points));
 
-        int totalXp = taskXp + habitXp + roadmapXp;
+        int attendanceXp = (data.AttendanceRecords ?? [])
+            .Where(r => r.Status == AttendanceStatus.Attended)
+            .Sum(r => Math.Max(0, r.XpAwarded));
+
+        int pomodoroXp = PomodoroService.GetUnifiedPomodoroEntries(data)
+            .Sum(p => Math.Max(0, p.EloEarned));
+
+        return Math.Max(0, taskXp + habitXp + roadmapXp + attendanceXp + pomodoroXp);
+    }
+
+    public static RpgProfile CalculateProfile(AppData data, DateOnly? todayOverride = null)
+    {
+        DateOnly today = todayOverride ?? DateOnly.FromDateTime(DateTime.Today);
+        int totalXp = CalculateLegacyTotalXp(data);
 
         int level = 1;
         int remaining = totalXp;
@@ -311,9 +541,9 @@ public static class RpgEngine
         // Optional Bonus Events (Kind == BonusEvent / IsOptionalBonus):
         //   - When NOT completed: excluded from PlannedPoints & TotalCount
         //   - When completed: adds Bonus XP to EarnedPoints
-        int earnedTaskPts = dayTasks.Where(t => t.IsCompleted).Sum(t => ClampPoints(t.Points));
+        int earnedTaskPts = dayTasks.Sum(GetTaskEarnedPoints);
         var mandatoryTasks = dayTasks.Where(t => !IsBonusTask(t)).ToList();
-        int plannedTaskPts = mandatoryTasks.Sum(t => ClampPoints(t.Points));
+        int plannedTaskPts = mandatoryTasks.Sum(GetTaskPlannedPoints);
         int completedMandatoryCount = mandatoryTasks.Count(t => t.IsCompleted);
         int completedBonusCount = dayTasks.Count(t => IsBonusTask(t) && t.IsCompleted);
 
@@ -321,7 +551,6 @@ public static class RpgEngine
         completedHabits ??= [];
 
         int earnedHabitPts = completedHabits.Values.Sum(p => Math.Max(0, p));
-        int completedHabitCount = completedHabits.Count;
 
         // Only habits that are actually due on `date` enter that day's planned denominator
         var applicableHabits = data.Habits.Where(h =>
@@ -330,27 +559,54 @@ public static class RpgEngine
 
         int plannedHabitPts = 0;
         int totalHabitCount = 0;
+        int completedHabitCount = 0;
         var countedIds = new HashSet<string>();
 
         foreach (var habit in applicableHabits)
         {
             countedIds.Add(habit.Id);
             totalHabitCount++;
-            plannedHabitPts += completedHabits.TryGetValue(habit.Id, out int snapPts)
-                ? snapPts
-                : ClampPoints(habit.Points);
+            int fullPlanned = ClampTargetCount(habit.TargetCount) * ClampPoints(habit.Points);
+            int earnedSnap = completedHabits.TryGetValue(habit.Id, out int s) ? Math.Max(0, s) : 0;
+            plannedHabitPts += Math.Max(fullPlanned, earnedSnap);
+
+            if (IsHabitFullyCompletedOn(data, habit, date))
+                completedHabitCount++;
         }
 
         foreach (var kvp in completedHabits)
         {
             if (countedIds.Add(kvp.Key))
             {
-                totalHabitCount++;
-                plannedHabitPts += kvp.Value;
+                var habitRef = data.Habits.FirstOrDefault(h => h.Id == kvp.Key);
+                bool isOffDayBonus = habitRef != null && !habitRef.IsArchived && !habitRef.IsDueOn(date);
+
+                // Off-day bonus habits contribute to EarnedPoints & Heatmap (and CompletedCount when done)
+                // WITHOUT inflating mandatory PlannedPoints or TotalCount!
+                if (isOffDayBonus)
+                {
+                    if (IsHabitFullyCompletedOn(data, habitRef!, date))
+                        completedHabitCount++;
+                }
+                else
+                {
+                    totalHabitCount++;
+                    plannedHabitPts += Math.Max(0, kvp.Value);
+                    if (habitRef == null || IsHabitFullyCompletedOn(data, habitRef, date))
+                        completedHabitCount++;
+                }
             }
         }
 
-        int earned = earnedTaskPts + earnedHabitPts;
+        int attendancePts = (data.AttendanceRecords ?? [])
+            .Where(r => r.DateKey == dateKey && r.Status == AttendanceStatus.Attended)
+            .Sum(r => Math.Max(0, r.XpAwarded));
+
+        int pomodoroPts = PomodoroService.GetUnifiedPomodoroEntries(data)
+            .Where(p => DateOnly.FromDateTime(p.CompletedAt) == date)
+            .Sum(p => Math.Max(0, p.EloEarned));
+
+        int earned = earnedTaskPts + earnedHabitPts + attendancePts + pomodoroPts;
         int planned = plannedTaskPts + plannedHabitPts;
         int completedCount = completedMandatoryCount + completedBonusCount + completedHabitCount;
         int totalCount = mandatoryTasks.Count + totalHabitCount;
@@ -384,12 +640,18 @@ public static class RpgEngine
     {
         var activeDates = new HashSet<DateOnly>();
 
-        foreach (var task in data.Tasks.Where(t => t.Kind != EntryKind.Reminder && t.IsCompleted && t.Points > 0))
+        foreach (var task in data.Tasks.Where(t => t.Kind != EntryKind.Reminder && GetTaskEarnedPoints(t) > 0))
             activeDates.Add(ParseDateKey(task.DateKey));
 
         foreach (var (dateKey, habitMap) in data.HabitCompletionsByDate)
             if (habitMap.Values.Any(v => v > 0))
                 activeDates.Add(ParseDateKey(dateKey));
+
+        foreach (var rec in (data.AttendanceRecords ?? []).Where(r => r.Status == AttendanceStatus.Attended && r.XpAwarded > 0))
+            activeDates.Add(ParseDateKey(rec.DateKey));
+
+        foreach (var pom in PomodoroService.GetUnifiedPomodoroEntries(data).Where(p => p.EloEarned > 0))
+            activeDates.Add(DateOnly.FromDateTime(pom.CompletedAt));
 
         if (activeDates.Count == 0)
             return (0, 0);
@@ -434,6 +696,9 @@ public static class RpgEngine
 
         bool IsDoneOn(DateOnly d)
         {
+            if (habit != null)
+                return IsHabitFullyCompletedOn(data, habit, d);
+
             string key = ToDateKey(d);
             return data.HabitCompletionsByDate.TryGetValue(key, out var map) && map.ContainsKey(habitId);
         }
@@ -493,10 +758,10 @@ public static class RpgEngine
 
         foreach (var t in data.Tasks)
         {
-            if (t.Kind != EntryKind.Reminder && t.IsCompleted && t.DateKey.StartsWith(prefix, StringComparison.Ordinal))
+            if (t.Kind != EntryKind.Reminder && t.DateKey.StartsWith(prefix, StringComparison.Ordinal))
             {
-                taskXp += ClampPoints(t.Points);
-                completedCount++;
+                taskXp += GetTaskEarnedPoints(t);
+                if (t.IsCompleted) completedCount++;
             }
         }
 
@@ -506,11 +771,24 @@ public static class RpgEngine
             if (dateKey.StartsWith(prefix, StringComparison.Ordinal))
             {
                 habitXp += map.Values.Sum(v => Math.Max(0, v));
-                completedCount += map.Count;
+                DateOnly d = ParseDateKey(dateKey);
+                foreach (var habitId in map.Keys)
+                {
+                    var h = data.Habits.FirstOrDefault(x => x.Id == habitId);
+                    if (h == null || IsHabitFullyCompletedOn(data, h, d))
+                        completedCount++;
+                }
             }
         }
 
-        return (taskXp + habitXp, completedCount);
+        int extraXp = (data.AttendanceRecords ?? [])
+            .Where(r => r.Status == AttendanceStatus.Attended && r.DateKey.StartsWith(prefix, StringComparison.Ordinal))
+            .Sum(r => Math.Max(0, r.XpAwarded))
+            + PomodoroService.GetUnifiedPomodoroEntries(data)
+            .Where(p => p.CompletedAt.Year == year && p.CompletedAt.Month == month)
+            .Sum(p => Math.Max(0, p.EloEarned));
+
+        return (taskXp + habitXp + extraXp, completedCount);
     }
 
     public static EntryKind ResolvePendingMailKind(PendingMailItem item)
@@ -520,7 +798,9 @@ public static class RpgEngine
             return EntryKind.BonusEvent;
 
         string cls = item.Classification?.Trim() ?? string.Empty;
-        if (cls.Equals("Sınav", StringComparison.OrdinalIgnoreCase) || cls.Equals("Sinav", StringComparison.OrdinalIgnoreCase))
+        if (cls.Equals("Sınav", StringComparison.OrdinalIgnoreCase) ||
+            cls.Equals("Sinav", StringComparison.OrdinalIgnoreCase) ||
+            cls.Equals("Quiz", StringComparison.OrdinalIgnoreCase))
             return EntryKind.Reminder;
 
         return EntryKind.Task;
@@ -530,6 +810,83 @@ public static class RpgEngine
     {
         var kind = ResolvePendingMailKind(item);
         return kind == EntryKind.Reminder || kind == EntryKind.BonusEvent;
+    }
+
+    /// <summary>
+    /// Returns display priority rank for Mail Inbox items (lower number = shown higher):
+    /// 0 = Sınav (Final/Midterm/Vize/Sınav/Exam)
+    /// 1 = Quiz (Quiz/Kısa Sınav)
+    /// 2 = Ödev (Ödev/Homework/Assignment/HW)
+    /// 3 = Lab / Proje (Prelab/Lab/Proje)
+    /// 4 = Diğer Zorunlu Görev / Etkinlik
+    /// 5 = Opsiyonel Bonus Etkinlik / Seminer / Kulüp
+    /// </summary>
+    public static int GetPendingMailPriorityRank(PendingMailItem item)
+    {
+        var resolvedKind = ResolvePendingMailKind(item);
+        string cls = (item.Classification ?? string.Empty).Trim();
+        string title = (item.Title ?? string.Empty).Trim();
+        string summary = (item.Summary ?? string.Empty).Trim();
+
+        const System.Text.RegularExpressions.RegexOptions RxOpts =
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant;
+
+        // 1) Quiz check FIRST because MailAnalyzerService stores quizzes with Classification="Sınav"
+        if (cls.Equals("Quiz", StringComparison.OrdinalIgnoreCase) ||
+            System.Text.RegularExpressions.Regex.IsMatch(title, @"\b(quiz|quizzes|kısa\s*sınav\w*|kisa\s*sinav\w*)\b", RxOpts) ||
+            (resolvedKind != EntryKind.BonusEvent &&
+             System.Text.RegularExpressions.Regex.IsMatch(summary, @"\b(quiz|quizzes|kısa\s*sınav\w*|kisa\s*sinav\w*)\b", RxOpts)))
+        {
+            return 1;
+        }
+
+        // 0) Sınav (Midterm / Final / Vize / Exam / Bütünleme)
+        if (cls.Equals("Sınav", StringComparison.OrdinalIgnoreCase) ||
+            cls.Equals("Sinav", StringComparison.OrdinalIgnoreCase) ||
+            System.Text.RegularExpressions.Regex.IsMatch(title, @"\b(sınav\w*|sinav\w*|midterm\w*|vize\w*|exam\w*|bütünleme|butunleme|make[\s-]?up\s+exam)\b", RxOpts) ||
+            (resolvedKind != EntryKind.BonusEvent &&
+             System.Text.RegularExpressions.Regex.IsMatch(title, @"\bfinal\b", RxOpts)))
+        {
+            return 0;
+        }
+
+        // 2) Ödev (Homework / Assignment / HW)
+        if (cls.Equals("Ödev", StringComparison.OrdinalIgnoreCase) ||
+            cls.Equals("Odev", StringComparison.OrdinalIgnoreCase) ||
+            System.Text.RegularExpressions.Regex.IsMatch(title, @"\b(ödev\w*|odev\w*|homework\w*|assignment\w*|hw\s*\d*)\b", RxOpts))
+        {
+            return 2;
+        }
+
+        // 3) Lab / Proje (mandatory academic deliverables)
+        if (cls.Equals("Lab", StringComparison.OrdinalIgnoreCase) ||
+            cls.Equals("Proje", StringComparison.OrdinalIgnoreCase) ||
+            (resolvedKind != EntryKind.BonusEvent &&
+             System.Text.RegularExpressions.Regex.IsMatch(title, @"\b(pre[\s-]?lab|lab\s*\d*|lab\s*report|lab\s*rapor\w*|proje\w*|project\w*)\b", RxOpts)))
+        {
+            return 3;
+        }
+
+        // 5) Optional Bonus Events (seminars, clubs, workshops, side quests)
+        if (resolvedKind == EntryKind.BonusEvent)
+            return 5;
+
+        // 4) Other mandatory To-Do / Reminder items
+        return 4;
+    }
+
+    /// <summary>
+    /// Sorts pending mail items by academic priority (Sınav -> Quiz -> Ödev -> Lab/Proje -> Diğer -> Bonus Event),
+    /// and within each priority group with newest date and most recently received email first.
+    /// </summary>
+    public static List<PendingMailItem> SortPendingMailItems(IEnumerable<PendingMailItem> items)
+    {
+        return items
+            .OrderBy(GetPendingMailPriorityRank)
+            .ThenByDescending(i => ParseDateKey(i.DateKey))
+            .ThenByDescending(i => i.ReceivedAt)
+            .ThenBy(i => i.Title, StringComparer.OrdinalIgnoreCase)
+            .ToList();
     }
 
     public static ScheduledTask CreateTaskFromPendingMail(PendingMailItem item)
@@ -798,8 +1155,7 @@ public static class RpgEngine
             {
                 if (!h.IsDueOn(d)) continue;
                 dueCount++;
-                string key = ToDateKey(d);
-                if (data.HabitCompletionsByDate.TryGetValue(key, out var map) && map.ContainsKey(h.Id))
+                if (IsHabitFullyCompletedOn(data, h, d))
                     doneCount++;
             }
 
@@ -855,8 +1211,7 @@ public static class RpgEngine
         for (DateOnly d = start; d <= today; d = d.AddDays(1))
         {
             if (!habit.IsDueOn(d)) continue;
-            string key = ToDateKey(d);
-            bool done = data.HabitCompletionsByDate.TryGetValue(key, out var map) && map.ContainsKey(habit.Id);
+            bool done = IsHabitFullyCompletedOn(data, habit, d);
             if (done)
             {
                 current++;

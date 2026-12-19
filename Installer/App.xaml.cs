@@ -1,6 +1,6 @@
 using System.Windows;
 
-namespace QuestDaySetup;
+namespace RotaEloSetup;
 
 public partial class App : Application
 {
@@ -56,24 +56,24 @@ public partial class App : Application
         }
 
         var confirm = MessageBox.Show(
-            "QuestDay bilgisayarından kaldırılsın mı?",
-            "QuestDay Kaldırıcı",
+            "RotaElo bilgisayarından kaldırılsın mı?",
+            "RotaElo Kaldırıcı",
             MessageBoxButton.YesNo,
             MessageBoxImage.Question);
 
         if (confirm != MessageBoxResult.Yes) return;
 
         var removeData = MessageBox.Show(
-            "Görev, alışkanlık ve RPG seviye geçmişin (%AppData%\\QuestDay) de silinsin mi?\n\n'Hayır' dersen kayıtların korunur.",
-            "QuestDay Kaldırıcı",
+            "Görev, alışkanlık ve RPG seviye geçmişin (%AppData%\\RotaElo) de silinsin mi?\n\n'Hayır' dersen kayıtların korunur.",
+            "RotaElo Kaldırıcı",
             MessageBoxButton.YesNo,
             MessageBoxImage.Question);
 
         InstallerEngine.Uninstall(removeUserData: removeData == MessageBoxResult.Yes);
 
         MessageBox.Show(
-            "QuestDay başarıyla kaldırıldı.",
-            "QuestDay Kaldırıcı",
+            "RotaElo başarıyla kaldırıldı.",
+            "RotaElo Kaldırıcı",
             MessageBoxButton.OK,
             MessageBoxImage.Information);
     }

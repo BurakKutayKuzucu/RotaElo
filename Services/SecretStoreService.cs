@@ -4,9 +4,19 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 
-namespace QuestDay.Services;
+namespace RotaElo.Services;
 
-public record SecretBundle(string GeminiApiKey, string GmailAppPassword);
+public record SecretBundle(
+    string GeminiApiKey,
+    string GmailAppPassword,
+    string GoogleClientId = "",
+    string GoogleClientSecret = "",
+    string GoogleAccessToken = "",
+    string GoogleRefreshToken = "",
+    DateTime? GoogleTokenExpiresAtUtc = null,
+    string SupabaseUrl = "",
+    string SupabaseAnonKey = "",
+    string SupabaseAccessToken = "");
 
 public record SecretLoadResult(SecretBundle Secrets, bool CorruptedOrUnreadable, string? ErrorMessage);
 
@@ -18,7 +28,7 @@ public record SecretLoadResult(SecretBundle Secrets, bool CorruptedOrUnreadable,
 public class SecretStoreService
 {
     private const int CRYPTPROTECT_UI_FORBIDDEN = 0x1;
-    private static readonly byte[] AppEntropy = Encoding.UTF8.GetBytes("QuestDay.DPAPI.v2.Entropy.2026");
+    private static readonly byte[] AppEntropy = Encoding.UTF8.GetBytes("RotaElo.DPAPI.v2.Entropy.2026");
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     private struct DATA_BLOB
@@ -56,7 +66,7 @@ public class SecretStoreService
     {
         string dir = customDirectory ?? Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-            "QuestDay");
+            "RotaElo");
         SecretsFilePath = Path.Combine(dir, "secrets.dpapi");
     }
 
@@ -170,7 +180,7 @@ public class SecretStoreService
                 Marshal.StructureToPtr(entropyBlob, entropyBlobPtr, false);
             }
 
-            if (!CryptProtectData(ref inputBlob, "QuestDaySecrets", entropyBlobPtr, IntPtr.Zero, IntPtr.Zero, CRYPTPROTECT_UI_FORBIDDEN, out outputBlob))
+            if (!CryptProtectData(ref inputBlob, "RotaEloSecrets", entropyBlobPtr, IntPtr.Zero, IntPtr.Zero, CRYPTPROTECT_UI_FORBIDDEN, out outputBlob))
                 throw new InvalidOperationException($"Windows DPAPI şifreleme hatası (kod: {Marshal.GetLastWin32Error()}).");
 
             byte[] result = new byte[outputBlob.cbData];

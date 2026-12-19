@@ -1,4 +1,4 @@
-# QuestDay
+# RotaElo
 
 **[English](#english) · [Türkçe](#türkçe)**
 
@@ -8,9 +8,9 @@
 
 ## English
 
-**QuestDay** is a lightweight, zero-NuGet-dependency, native **Windows .NET 10 WPF** desktop application that gamifies your daily tasks, flexible habits, and university exam/assignment calendar with an optional local-first AI email assistant.
+**RotaElo** is a lightweight, zero-NuGet-dependency, native **Windows .NET 10 WPF** desktop application that gamifies your daily tasks, flexible habits, and university exam/assignment calendar with an optional local-first AI email assistant.
 
-### Why QuestDay?
+### Why RotaElo?
 
 During university, quiz, homework, prelab, and lab report announcements kept getting buried in the inbox. Instead of relying on bloated cloud task managers, I wanted a fast, fully local desktop tool that quietly scans school emails in the background, separates exams into calendar events and assignments into actionable to-dos, and tracks daily habits with a clean RPG/XP system.
 
@@ -20,7 +20,7 @@ During university, quiz, homework, prelab, and lab report announcements kept get
 * **AI & API Integration:** Google Gemini API (`gemini-3.5-flash-lite`) with structured JSON schema output, natural-language date/time/location extraction, and automatic classification (Exam/Quiz → Event, Homework/Prelab/Lab → To Do).
 * **Networking & Protocols:** Zero-dependency (zero-NuGet) Gmail IMAP client written from scratch over TLS (`{N}` literal & desync handling, CRLF sanitization, connection/read timeouts).
 * **Security & Local Data:** Per-user Windows DPAPI local encryption (`crypt32.dll`, protecting API keys and Gmail App Passwords with silent v1→v2 migration), atomic local JSON storage (`Flush(true)`), rolling backups, and schema-verified export/import.
-* **System Integration & Distribution:** Windows Startup integration, native Win32 System Tray background support, Mutex single-instance lock, and a dedicated Windows Installer/Uninstaller (`QuestDaySetup` with path-hardened uninstall guard).
+* **System Integration & Distribution:** Windows Startup integration, native Win32 System Tray background support, Mutex single-instance lock, and a dedicated Windows Installer/Uninstaller (`RotaEloSetup` with path-hardened uninstall guard).
 * **Testing & Quality:** 37 unit tests covering IMAP literal/desync edge cases, DPAPI encryption/migration, AI parsing, backup validation, and installer safety.
 
 ### Key Features
@@ -44,9 +44,9 @@ During university, quiz, homework, prelab, and lab report announcements kept get
 
 ### Installation
 
-#### Option 1: Windows Installer (`QuestDaySetup.exe`)
-1. Download and run `QuestDaySetup.exe` from the Releases page.
-2. Installs cleanly to `%LocalAppData%\Programs\QuestDay` (no administrator privileges required).
+#### Option 1: Windows Installer (`RotaEloSetup.exe`)
+1. Download and run `RotaEloSetup.exe` from the Releases page.
+2. Installs cleanly to `%LocalAppData%\Programs\RotaElo` (no administrator privileges required).
 3. Optionally enable Desktop/Start Menu shortcuts and **Start with Windows**.
 
 > **Windows SmartScreen Note:** Because this open-source release is not signed with a paid EV code-signing certificate, Windows Defender SmartScreen may display a warning on first launch. Click **More info** → **Run anyway**, or build directly from source below.
@@ -55,27 +55,28 @@ During university, quiz, homework, prelab, and lab report announcements kept get
 Requirements: **Windows 10/11** and **.NET 10 SDK**
 
 ```powershell
-git clone https://github.com/BurakKutayKuzucu/QuestDay.git
-cd QuestDay
-dotnet build QuestDay.csproj -c Release
-dotnet build Installer/QuestDaySetup.csproj -c Release
+git clone https://github.com/BurakKutayKuzucu/RotaElo.git
+cd RotaElo
+dotnet build RotaElo.csproj -c Release
+dotnet build Installer/RotaEloSetup.csproj -c Release
 ```
 
-The installer binary is generated at `Installer/bin/Release/net10.0-windows/QuestDaySetup.exe`.
+The installer binary is generated at `Installer/bin/Release/net10.0-windows/RotaEloSetup.exe`.
 
 ### Local Data & Privacy
 
-* **Tasks & Habits Data:** `%AppData%\QuestDay\data.json` (stored locally on your machine).
-* **Encrypted Credentials:** `%AppData%\QuestDay\secrets.dpapi` (encrypted via Windows DPAPI; never written to `data.json` or exported backups).
-* **Automatic Backups:** `%AppData%\QuestDay\backups\` (last 7 daily snapshots).
+* **Tasks & Habits Data:** `%AppData%\RotaElo\data.json` (stored locally on your machine).
+* **Encrypted Credentials:** `%AppData%\RotaElo\secrets.dpapi` (encrypted via Windows DPAPI; never written to `data.json` or exported backups).
+* **Automatic Backups:** `%AppData%\RotaElo\backups\` (last 7 daily snapshots).
 
 ### License
 
 Licensed under the [MIT License](LICENSE).
 
 
-
-
+For questions, feedback, or bug reports:
+* **GitHub Issues:** [RotaElo Issues](https://github.com/BurakKutayKuzucu/RotaElo/issues)
+* **GitHub Profile:** [BurakKutayKuzucu](https://github.com/BurakKutayKuzucu)
 
 ---
 
@@ -83,9 +84,9 @@ Licensed under the [MIT License](LICENSE).
 
 ## Türkçe
 
-**QuestDay**, günlük görevlerini, alışkanlıklarını ve üniversite ders/sınav takvimini oyunlaştırarak takip etmeni sağlayan; **sıfır dış NuGet bağımlılıklı**, düşük RAM tüketimli, yerel (native) bir **Windows .NET 10 WPF** masaüstü uygulamasıdır.
+**RotaElo**, günlük görevlerini, alışkanlıklarını ve üniversite ders/sınav takvimini oyunlaştırarak takip etmeni sağlayan; **sıfır dış NuGet bağımlılıklı**, düşük RAM tüketimli, yerel (native) bir **Windows .NET 10 WPF** masaüstü uygulamasıdır.
 
-### Neden QuestDay?
+### Neden RotaElo?
 
 Üniversite döneminde quiz, ödev, prelab ve lab raporu duyuruları sürekli gelen kutusunda kayboluyordu. Bulut tabanlı ve karmaşık görev uygulamaları yerine; tamamen yerel çalışan, okul maillerini arka planda otomatik tarayıp sınavları etkinlik, ödevleri ise görev olarak ayıran ve günlük alışkanlıkları basit bir RPG/XP sistemiyle takip ettiren hafif bir masaüstü aracı geliştirmek istedim.
 
@@ -95,7 +96,7 @@ Licensed under the [MIT License](LICENSE).
 * **Yapay Zeka & API Entegrasyonu:** Google Gemini API (`gemini-3.5-flash-lite`) ile yapılandırılmış JSON çıktısı, doğal dilden tarih/saat/konum çıkarımı ve otomatik kategori sınıflandırması (Sınav/Quiz → Event, Ödev/Prelab/Lab → To Do).
 * **Ağ & Protokol:** Harici kütüphane bağımlılığı olmadan (sıfır NuGet) sıfırdan yazılmış Gmail IMAP istemcisi (`{N}` literal ve desync yönetimi, CRLF temizliği).
 * **Güvenlik & Yerel Veri:** Windows DPAPI ile kullanıcıya özel yerel şifreleme (API anahtarı ve Gmail Uygulama Şifresi koruması, v1→v2 sessiz geçiş), yerel JSON depolama, yedekleme ve dışa/içe aktarım doğrulaması.
-* **Sistem Entegrasyonu & Dağıtım:** Windows başlangıç (Startup) yönetimi, sistem tepsisi (Tray) arka plan çalışması ve özel Windows Kurulum/Kaldırma aracı (`QuestDaySetup` — yol korumalı Uninstaller).
+* **Sistem Entegrasyonu & Dağıtım:** Windows başlangıç (Startup) yönetimi, sistem tepsisi (Tray) arka plan çalışması ve özel Windows Kurulum/Kaldırma aracı (`RotaEloSetup` — yol korumalı Uninstaller).
 * **Test & Kalite:** IMAP kenar durumları, DPAPI şifreleme, AI ayrıştırma ve kurulum güvenliğini kapsayan 37 birim testi.
 
 ### Öne Çıkan Özellikler
@@ -119,9 +120,9 @@ Licensed under the [MIT License](LICENSE).
 
 ### Kurulum
 
-#### Seçenek 1: Hazır Kurulum Sihirbazı (`QuestDaySetup.exe`)
-1. Releases sayfasından `QuestDaySetup.exe` dosyasını indirip çalıştır.
-2. Uygulama `%LocalAppData%\Programs\QuestDay` klasörüne yönetici izni gerektirmeden kurulur.
+#### Seçenek 1: Hazır Kurulum Sihirbazı (`RotaEloSetup.exe`)
+1. Releases sayfasından `RotaEloSetup.exe` dosyasını indirip çalıştır.
+2. Uygulama `%LocalAppData%\Programs\RotaElo` klasörüne yönetici izni gerektirmeden kurulur.
 3. İsteğe bağlı Masaüstü / Başlat Menüsü kısayolu ve **Windows ile Otomatik Başlat** seçeneklerini belirleyip kurulumu tamamla.
 
 > **Windows SmartScreen Notu:** Açık kaynak proje ücretli bir EV kod imzalama sertifikasıyla imzalanmadığı için Windows Defender SmartScreen ilk çalıştırmada uyarı gösterebilir. Devam etmek için **Ek bilgi (More info)** → **Yine de çalıştır (Run anyway)** seçeneğini kullanabilir veya doğrudan kaynak koddan kendin derleyebilirsin.
@@ -130,23 +131,25 @@ Licensed under the [MIT License](LICENSE).
 Gereksinimler: **Windows 10/11** ve **.NET 10 SDK**
 
 ```powershell
-git clone https://github.com/BurakKutayKuzucu/QuestDay.git
-cd QuestDay
-dotnet build QuestDay.csproj -c Release
-dotnet build Installer/QuestDaySetup.csproj -c Release
+git clone https://github.com/BurakKutayKuzucu/RotaElo.git
+cd RotaElo
+dotnet build RotaElo.csproj -c Release
+dotnet build Installer/RotaEloSetup.csproj -c Release
 ```
 
-Derlenen kurulum dosyası `Installer/bin/Release/net10.0-windows/QuestDaySetup.exe` altında oluşur.
+Derlenen kurulum dosyası `Installer/bin/Release/net10.0-windows/RotaEloSetup.exe` altında oluşur.
 
 ### Veri Konumu ve Gizlilik
 
-* **Görev / Alışkanlık Verisi:** `%AppData%\QuestDay\data.json` (yalnızca yerel bilgisayarında tutulur).
-* **Şifreli Anahtarlar:** `%AppData%\QuestDay\secrets.dpapi` (Windows DPAPI ile korunur, dışa aktarılan yedeklere dahil edilmez).
-* **Otomatik Yedekler:** `%AppData%\QuestDay\backups\` (son 7 gün).
+* **Görev / Alışkanlık Verisi:** `%AppData%\RotaElo\data.json` (yalnızca yerel bilgisayarında tutulur).
+* **Şifreli Anahtarlar:** `%AppData%\RotaElo\secrets.dpapi` (Windows DPAPI ile korunur, dışa aktarılan yedeklere dahil edilmez).
+* **Otomatik Yedekler:** `%AppData%\RotaElo\backups\` (son 7 gün).
 
 ### Lisans
 
 Bu proje [MIT Lisansı](LICENSE) altında açık kaynak olarak sunulmuştur.
 
 
-
+Proje, geri bildirim veya hata bildirimi için ulaşabilirsiniz:
+* **GitHub Issues:** [RotaElo Issues](https://github.com/BurakKutayKuzucu/RotaElo/issues)
+* **GitHub Profili:** [BurakKutayKuzucu](https://github.com/BurakKutayKuzucu)
