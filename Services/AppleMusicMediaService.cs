@@ -1,19 +1,31 @@
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Text.Json.Serialization;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 
 namespace RotaElo.Services;
 
 /// <summary>
 /// Immutable live media snapshot sent strictly to the local ESP-32S USB bridge
-/// (never written to Supabase).
+/// (never written to Supabase). Includes optional 72x72 RGB565 album cover bytes
+/// streamed once per track change over USB serial.
 /// </summary>
 public sealed record MediaPlaybackSnapshot(
     [property: JsonPropertyName("playing")] bool Playing,
     [property: JsonPropertyName("title")] string Title,
     [property: JsonPropertyName("artist")] string Artist,
     [property: JsonPropertyName("pos_sec")] int PosSec,
-    [property: JsonPropertyName("dur_sec")] int DurSec)
+    [property: JsonPropertyName("dur_sec")] int DurSec,
+    [property: JsonPropertyName("src")] string Source = "apple",
+    [property: JsonPropertyName("art_id")] int ArtId = 0,
+    [property: JsonPropertyName("accent")] int AccentRgb565 = 0,
+    [property: JsonIgnore] byte[]? CoverRgb565 = null)
 {
+    public const int CoverSize = 72;
+    public const int CoverByteCount = CoverSize * CoverSize * 2; // 10,368 bytes RGB565
+
     public static readonly MediaPlaybackSnapshot Empty = new(false, string.Empty, string.Empty, 0, 0);
 
     [JsonIgnore]
@@ -28,7 +40,10 @@ public sealed record RawMediaSessionSample(
     string AlbumTitle,
     TimeSpan Position,
     TimeSpan Duration,
-    DateTimeOffset? LastUpdatedUtc);
+    DateTimeOffset? LastUpdatedUtc,
+    int ArtId = 0,
+    int AccentRgb565 = 0,
+    byte[]? CoverRgb565 = null);
 
 /// <summary>
 /// Abstraction over Windows GSMTC so Apple Music filtering, live position interpolation,
@@ -98,8 +113,26 @@ public sealed class AppleMusicMediaService : IDisposable
     }
 
     /// <summary>
-    /// Selects the active Apple Music session (preferring actively playing), normalizes metadata,
-    /// and computes real-time playback position using LastUpdatedUtc when playing.
+    /// Matches official Windows Spotify desktop / Microsoft Store AppUserModelIds.
+    /// </summary>
+    public static bool IsSpotifyAppId(string? appUserModelId)
+    {
+        if (string.IsNullOrWhiteSpace(appUserModelId))
+            return false;
+
+        string id = appUserModelId.Trim();
+        return id.Contains("Spotify", StringComparison.OrdinalIgnoreCase);
+    }
+
+    public static bool IsSupportedMusicAppId(string? appUserModelId) =>
+        IsAppleMusicAppId(appUserModelId) || IsSpotifyAppId(appUserModelId);
+
+    public static string ResolveMediaSource(string? appUserModelId) =>
+        IsSpotifyAppId(appUserModelId) ? "spotify" : "apple";
+
+    /// <summary>
+    /// Selects the active Apple Music / Spotify session (preferring actively playing),
+    /// normalizes metadata, preserves 72x72 RGB565 cover bytes, and interpolates live position.
     /// </summary>
     public static MediaPlaybackSnapshot SelectAppleMusicSnapshot(
         IReadOnlyList<RawMediaSessionSample> sessions,
@@ -111,7 +144,7 @@ public sealed class AppleMusicMediaService : IDisposable
         RawMediaSessionSample? match = null;
         foreach (var s in sessions)
         {
-            if (s == null || !IsAppleMusicAppId(s.SourceAppUserModelId))
+            if (s == null || !IsSupportedMusicAppId(s.SourceAppUserModelId))
                 continue;
 
             if (match == null || (s.IsPlaying && !match.IsPlaying))
@@ -147,7 +180,11 @@ public sealed class AppleMusicMediaService : IDisposable
             Title: title,
             Artist: artist,
             PosSec: posSec,
-            DurSec: durSec);
+            DurSec: durSec,
+            Source: ResolveMediaSource(match.SourceAppUserModelId),
+            ArtId: match.ArtId,
+            AccentRgb565: match.AccentRgb565,
+            CoverRgb565: match.CoverRgb565);
     }
 
     private static string NormalizeMediaText(string? raw)
@@ -158,8 +195,8 @@ public sealed class AppleMusicMediaService : IDisposable
     }
 
     /// <summary>
-    /// Apple Music on Windows sometimes formats Artist as "Artist — Album" (em-dash).
-    /// Strips the redundant album suffix cleanly when present.
+    /// Apple Music on Windows formats Artist as "Artist — Album" (em-dash), even when AlbumTitle is empty.
+    /// Strips the redundant album suffix cleanly so the compact TFT display shows the artist clearly.
     /// </summary>
     private static string NormalizeAppleMusicArtist(string? artistRaw, string? albumRaw)
     {
@@ -177,6 +214,12 @@ public sealed class AppleMusicMediaService : IDisposable
             string hyphenSuffix = $" - {album}";
             if (artist.EndsWith(hyphenSuffix, StringComparison.OrdinalIgnoreCase) && artist.Length > hyphenSuffix.Length)
                 artist = artist[..^hyphenSuffix.Length].Trim();
+        }
+        else
+        {
+            int emIdx = artist.IndexOf(" — ", StringComparison.Ordinal);
+            if (emIdx > 0)
+                artist = artist[..emIdx].Trim();
         }
 
         return artist;
@@ -281,6 +324,7 @@ internal sealed class WinRtGsmtcMediaProvider : IMediaSessionProvider
     private const string ManagerClassName = "Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager";
 
     private static readonly Guid IID_IUnknown = new("00000000-0000-0000-C000-000000000046");
+    private static readonly Guid IID_IStream = new("0000000c-0000-0000-C000-000000000046");
     private static readonly Guid IID_IAgileObject = new("94EA2B94-E9CC-49E0-C0FF-EE64CA8F5B90");
     private static readonly Guid IID_IAsyncInfo = new("00000036-0000-0000-C000-000000000046");
     private static readonly Guid IID_ManagerStatics = new("2050c4ee-11a0-57de-aed7-c97c70338245");
@@ -299,7 +343,7 @@ internal sealed class WinRtGsmtcMediaProvider : IMediaSessionProvider
     private long _currentSessionToken;
     private long _sessionsChangedToken;
 
-    // Active Apple Music session event subscriptions
+    // Active music session event subscriptions + cached decoded 72x72 album cover
     private IntPtr _trackedSessionPtr = IntPtr.Zero;
     private string _trackedSessionAppId = string.Empty;
     private WinRtEventSink? _mediaPropsSink;
@@ -308,6 +352,12 @@ internal sealed class WinRtGsmtcMediaProvider : IMediaSessionProvider
     private long _mediaPropsToken;
     private long _playbackInfoToken;
     private long _timelineToken;
+
+    private string _cachedCoverKey = string.Empty;
+    private int _cachedArtId;
+    private int _cachedAccentRgb565;
+    private byte[]? _cachedCoverRgb565;
+    private int _artIdCounter = 100;
 
     public event Action? SessionStateInvalidated;
 
@@ -369,8 +419,8 @@ internal sealed class WinRtGsmtcMediaProvider : IMediaSessionProvider
                     if (string.IsNullOrWhiteSpace(appId))
                         continue;
 
-                    bool isApple = AppleMusicMediaService.IsAppleMusicAppId(appId);
-                    if (!isApple)
+                    bool isSupported = AppleMusicMediaService.IsSupportedMusicAppId(appId);
+                    if (!isSupported)
                         continue;
 
                     // Keep a ref to subscribe native GSMTC session events
@@ -433,6 +483,9 @@ internal sealed class WinRtGsmtcMediaProvider : IMediaSessionProvider
                     string title = string.Empty;
                     string artist = string.Empty;
                     string album = string.Empty;
+                    int artId = 0;
+                    int accentRgb565 = 0;
+                    byte[]? coverRgb565 = null;
                     IntPtr mediaAsyncOp = IntPtr.Zero;
                     IntPtr mediaPropsPtr = IntPtr.Zero;
                     try
@@ -450,6 +503,37 @@ internal sealed class WinRtGsmtcMediaProvider : IMediaSessionProvider
                                 album = ReadHStringProperty(mediaPropsPtr, 10);       // get_AlbumTitle
                                 if (string.IsNullOrWhiteSpace(artist))
                                     artist = albumArtist;
+
+                                string coverKey = $"{appId}|{title}|{artist}|{album}";
+                                if (string.Equals(coverKey, _cachedCoverKey, StringComparison.Ordinal) && _cachedCoverRgb565 != null)
+                                {
+                                    artId = _cachedArtId;
+                                    accentRgb565 = _cachedAccentRgb565;
+                                    coverRgb565 = _cachedCoverRgb565;
+                                }
+                                else if (!string.IsNullOrWhiteSpace(title) || !string.IsNullOrWhiteSpace(artist))
+                                {
+                                    var decoded = await TryReadCoverArtRgb565Async(mediaPropsPtr, ct);
+                                    if (decoded.CoverBytes != null)
+                                    {
+                                        _cachedCoverKey = coverKey;
+                                        _cachedArtId = Interlocked.Increment(ref _artIdCounter);
+                                        _cachedAccentRgb565 = decoded.AccentRgb565;
+                                        _cachedCoverRgb565 = decoded.CoverBytes;
+
+                                        artId = _cachedArtId;
+                                        accentRgb565 = _cachedAccentRgb565;
+                                        coverRgb565 = _cachedCoverRgb565;
+                                    }
+                                    else
+                                    {
+                                        // Thumbnail may still be loading on track change; allow retry next poll
+                                        _cachedCoverKey = string.Empty;
+                                        _cachedArtId = 0;
+                                        _cachedAccentRgb565 = 0;
+                                        _cachedCoverRgb565 = null;
+                                    }
+                                }
                             }
                         }
                     }
@@ -467,7 +551,10 @@ internal sealed class WinRtGsmtcMediaProvider : IMediaSessionProvider
                         AlbumTitle: album,
                         Position: position,
                         Duration: duration,
-                        LastUpdatedUtc: lastUpdatedUtc));
+                        LastUpdatedUtc: lastUpdatedUtc,
+                        ArtId: artId,
+                        AccentRgb565: accentRgb565,
+                        CoverRgb565: coverRgb565));
                 }
                 finally
                 {
@@ -669,6 +756,167 @@ internal sealed class WinRtGsmtcMediaProvider : IMediaSessionProvider
         }
     }
 
+    private static async Task<(byte[]? CoverBytes, int AccentRgb565)> TryReadCoverArtRgb565Async(
+        IntPtr mediaPropsPtr,
+        CancellationToken ct)
+    {
+        IntPtr thumbRefPtr = IntPtr.Zero;
+        IntPtr openAsyncOp = IntPtr.Zero;
+        IntPtr winrtStreamPtr = IntPtr.Zero;
+        IntPtr comStreamPtr = IntPtr.Zero;
+
+        try
+        {
+            // IGlobalSystemMediaTransportControlsSessionMediaProperties.get_Thumbnail (slot 15)
+            var getThumb = GetVtableDelegate<GetOutPtrDelegate>(mediaPropsPtr, 15);
+            if (getThumb(mediaPropsPtr, out thumbRefPtr) != S_OK || thumbRefPtr == IntPtr.Zero)
+                return (null, 0);
+
+            // IRandomAccessStreamReference.OpenReadAsync (slot 6)
+            var openRead = GetVtableDelegate<GetOutPtrDelegate>(thumbRefPtr, 6);
+            if (openRead(thumbRefPtr, out openAsyncOp) != S_OK || openAsyncOp == IntPtr.Zero)
+                return (null, 0);
+
+            winrtStreamPtr = await WaitAsyncOperationPtrResultAsync(openAsyncOp, ct);
+            if (winrtStreamPtr == IntPtr.Zero)
+                return (null, 0);
+
+            Guid streamIid = IID_IStream;
+            if (CreateStreamOverRandomAccessStream(winrtStreamPtr, ref streamIid, out comStreamPtr) != S_OK || comStreamPtr == IntPtr.Zero)
+                return (null, 0);
+
+            // Read raw PNG/JPEG bytes from COM IStream::Read (slot 3), capped at 2 MB
+            var readFn = GetVtableDelegate<IStreamReadDelegate>(comStreamPtr, 3);
+            using var ms = new MemoryStream(32768);
+            const int chunkSize = 16384;
+            const int maxBytes = 2 * 1024 * 1024;
+            byte[] buf = new byte[chunkSize];
+
+            while (ms.Length < maxBytes)
+            {
+                ct.ThrowIfCancellationRequested();
+                int hr = readFn(comStreamPtr, buf, chunkSize, out int bytesRead);
+                if (hr < 0 || bytesRead <= 0)
+                    break;
+                ms.Write(buf, 0, bytesRead);
+                if (bytesRead < chunkSize)
+                    break;
+            }
+
+            if (ms.Length < 64)
+                return (null, 0);
+
+            ms.Position = 0;
+            return DecodeCoverToRgb565(ms);
+        }
+        catch
+        {
+            return (null, 0);
+        }
+        finally
+        {
+            SafeRelease(ref comStreamPtr);
+            SafeRelease(ref winrtStreamPtr);
+            SafeRelease(ref openAsyncOp);
+            SafeRelease(ref thumbRefPtr);
+        }
+    }
+
+    private static (byte[]? CoverBytes, int AccentRgb565) DecodeCoverToRgb565(Stream imageStream)
+    {
+        try
+        {
+            var decoder = BitmapDecoder.Create(
+                imageStream,
+                BitmapCreateOptions.IgnoreColorProfile,
+                BitmapCacheOption.OnLoad);
+            if (decoder.Frames.Count == 0)
+                return (null, 0);
+
+            BitmapSource frame = decoder.Frames[0];
+            int srcW = frame.PixelWidth;
+            int srcH = frame.PixelHeight;
+            if (srcW <= 0 || srcH <= 0)
+                return (null, 0);
+
+            // Center-square crop so non-square artwork fills the 72x72 cover cleanly
+            if (srcW != srcH)
+            {
+                int side = Math.Min(srcW, srcH);
+                int cx = (srcW - side) / 2;
+                int cy = (srcH - side) / 2;
+                frame = new CroppedBitmap(frame, new Int32Rect(cx, cy, side, side));
+            }
+
+            const int targetSize = MediaPlaybackSnapshot.CoverSize;
+            double scale = (double)targetSize / frame.PixelWidth;
+            var scaled = new TransformedBitmap(frame, new ScaleTransform(scale, scale));
+            var rgb24 = new FormatConvertedBitmap(scaled, PixelFormats.Rgb24, null, 0);
+
+            int stride = targetSize * 3;
+            byte[] rgb = new byte[stride * targetSize];
+            int copyW = Math.Min(targetSize, rgb24.PixelWidth);
+            int copyH = Math.Min(targetSize, rgb24.PixelHeight);
+            rgb24.CopyPixels(new Int32Rect(0, 0, copyW, copyH), rgb, stride, 0);
+
+            byte[] outRgb565 = new byte[MediaPlaybackSnapshot.CoverByteCount];
+            long sumR = 0, sumG = 0, sumB = 0, weightSum = 0;
+
+            for (int y = 0; y < targetSize; y++)
+            {
+                int rowRgb = y * stride;
+                int rowOut = y * targetSize * 2;
+                for (int x = 0; x < targetSize; x++)
+                {
+                    byte r = rgb[rowRgb + x * 3];
+                    byte g = rgb[rowRgb + x * 3 + 1];
+                    byte b = rgb[rowRgb + x * 3 + 2];
+
+                    ushort c565 = (ushort)(((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3));
+                    outRgb565[rowOut + x * 2] = (byte)(c565 & 0xFF);
+                    outRgb565[rowOut + x * 2 + 1] = (byte)(c565 >> 8);
+
+                    // Accumulate saturated vibrant pixels for Spotify/Apple Music-style dynamic accent color
+                    int maxC = Math.Max(r, Math.Max(g, b));
+                    int minC = Math.Min(r, Math.Min(g, b));
+                    int sat = maxC - minC;
+                    if (maxC > 75 && sat > 35)
+                    {
+                        int w = 1 + (sat >> 4);
+                        sumR += r * w;
+                        sumG += g * w;
+                        sumB += b * w;
+                        weightSum += w;
+                    }
+                }
+            }
+
+            int accent565 = 0;
+            if (weightSum > 0)
+            {
+                int ar = Math.Clamp((int)(sumR / weightSum), 60, 255);
+                int ag = Math.Clamp((int)(sumG / weightSum), 60, 255);
+                int ab = Math.Clamp((int)(sumB / weightSum), 60, 255);
+                // Ensure accent stays bright enough on dark Discord Gray background
+                int peak = Math.Max(ar, Math.Max(ag, ab));
+                if (peak < 180 && peak > 0)
+                {
+                    double boost = 200.0 / peak;
+                    ar = Math.Min(255, (int)(ar * boost));
+                    ag = Math.Min(255, (int)(ag * boost));
+                    ab = Math.Min(255, (int)(ab * boost));
+                }
+                accent565 = ((ar & 0xF8) << 8) | ((ag & 0xFC) << 3) | (ab >> 3);
+            }
+
+            return (outRgb565, accent565);
+        }
+        catch
+        {
+            return (null, 0);
+        }
+    }
+
     private static string ReadHStringProperty(IntPtr comPtr, int vtableSlot)
     {
         IntPtr hstr = IntPtr.Zero;
@@ -758,6 +1006,19 @@ internal sealed class WinRtGsmtcMediaProvider : IMediaSessionProvider
 
     [UnmanagedFunctionPointer(CallingConvention.StdCall)]
     private delegate int RemoveEventHandlerDelegate(IntPtr thisPtr, long token);
+
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+    private delegate int IStreamReadDelegate(
+        IntPtr thisPtr,
+        [Out, MarshalAs(UnmanagedType.LPArray, SizeParamIndex = 2)] byte[] pv,
+        int cb,
+        out int pcbRead);
+
+    [DllImport("shcore.dll", PreserveSig = true)]
+    private static extern int CreateStreamOverRandomAccessStream(
+        IntPtr randomAccessStream,
+        ref Guid riid,
+        out IntPtr ppv);
 
     [DllImport("combase.dll", PreserveSig = true)]
     private static extern int RoInitialize(int initType);

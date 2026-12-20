@@ -390,14 +390,16 @@ public partial class MainWindow
 
         if (media.HasTrack)
         {
+            string srcLabel = string.Equals(media.Source, "spotify", StringComparison.OrdinalIgnoreCase) ? "Spotify" : "Apple Music";
             string stateIcon = media.Playing ? "▶" : "❚❚";
             string artistPart = string.IsNullOrWhiteSpace(media.Artist) ? string.Empty : $" — {media.Artist}";
-            DigitalIdMediaNowPlayingText.Text = $"Apple Music {stateIcon} {media.Title}{artistPart}";
+            string artTag = media.ArtId > 0 ? " [Kapak OK]" : string.Empty;
+            DigitalIdMediaNowPlayingText.Text = $"{srcLabel} {stateIcon} {media.Title}{artistPart}{artTag}";
             DigitalIdMediaNowPlayingText.Foreground = media.Playing ? HexBrush("#4ADE80") : ResBrush("TextSecondaryBrush");
         }
         else
         {
-            DigitalIdMediaNowPlayingText.Text = "Apple Music: Çalan parça yok (yalnızca yerel USB)";
+            DigitalIdMediaNowPlayingText.Text = "Apple Music / Spotify: Çalan parça yok (yalnızca yerel USB)";
             DigitalIdMediaNowPlayingText.Foreground = ResBrush("TextMutedBrush");
         }
     }

@@ -539,7 +539,11 @@ public sealed class DigitalIdBridgeService : IDisposable
             Title: Truncate(rawMedia.Title, 64),
             Artist: Truncate(rawMedia.Artist, 48),
             PosSec: Math.Max(0, rawMedia.PosSec),
-            DurSec: Math.Max(0, rawMedia.DurSec));
+            DurSec: Math.Max(0, rawMedia.DurSec),
+            Source: string.IsNullOrWhiteSpace(rawMedia.Source) ? "apple" : rawMedia.Source.Trim().ToLowerInvariant(),
+            ArtId: Math.Max(0, rawMedia.ArtId),
+            AccentRgb565: Math.Clamp(rawMedia.AccentRgb565, 0, 0xFFFF),
+            CoverRgb565: rawMedia.CoverRgb565);
 
         return new DigitalIdPayload(
             Type: "sync",
@@ -656,6 +660,7 @@ public sealed class DigitalIdBridgeService : IDisposable
         DateTime lastSentUtc = DateTime.MinValue;
         DateTime lastReconnectAttemptUtc = DateTime.MinValue;
         string? lastSentJson = null;
+        int lastSentArtId = 0;
 
         while (!ct.IsCancellationRequested)
         {
@@ -682,6 +687,7 @@ public sealed class DigitalIdBridgeService : IDisposable
                         _transport.Close();
                     SetBridgeStatus(false, false, enabled ? "COM port seçilmedi" : "Kapalı");
                     lastSentJson = null;
+                    lastSentArtId = 0;
                     await WaitWakeOrDelayAsync(TimeSpan.FromSeconds(5), ct);
                     continue;
                 }
@@ -691,6 +697,7 @@ public sealed class DigitalIdBridgeService : IDisposable
                     _transport.Close();
                     SetBridgeStatus(false, false, "Port değiştiriliyor...");
                     lastSentJson = null;
+                    lastSentArtId = 0;
                 }
 
                 if (!_transport.IsOpen)
@@ -704,6 +711,7 @@ public sealed class DigitalIdBridgeService : IDisposable
                             lock (_stateLock) _activeOpenPort = portName;
                             SetBridgeStatus(true, false, $"Bağlı ({portName})");
                             lastSentJson = null;
+                            lastSentArtId = 0;
                         }
                         else
                         {
@@ -753,6 +761,31 @@ public sealed class DigitalIdBridgeService : IDisposable
                         lastSentUtc = utcNow;
                         lock (_stateLock) _dirty = false;
                         SetBridgeStatus(true, false, $"Bağlı ({portName})");
+
+                        // Stream 72x72 RGB565 album cover ONCE per song change (18 compact < 900 B strips)
+                        if (payload.Media.ArtId > 0 &&
+                            payload.Media.ArtId != lastSentArtId &&
+                            payload.Media.CoverRgb565 is { Length: MediaPlaybackSnapshot.CoverByteCount } coverBytes)
+                        {
+                            bool artOk = await StreamAlbumArtAsync(payload.Media.ArtId, coverBytes, ct);
+                            if (artOk)
+                            {
+                                lastSentArtId = payload.Media.ArtId;
+                            }
+                            else if (!_transport.IsOpen)
+                            {
+                                lock (_stateLock) _activeOpenPort = string.Empty;
+                                lastSentJson = null;
+                                lastSentArtId = 0;
+                                lastReconnectAttemptUtc = DateTime.UtcNow;
+                                await WaitWakeOrDelayAsync(ReconnectRetryInterval, ct);
+                                continue;
+                            }
+                        }
+                        else if (payload.Media.ArtId == 0)
+                        {
+                            lastSentArtId = 0;
+                        }
                     }
                     else
                     {
@@ -763,6 +796,7 @@ public sealed class DigitalIdBridgeService : IDisposable
                             : "Bağlantı koptu, yeniden deneniyor...";
                         SetBridgeStatus(false, false, errMsg);
                         lastSentJson = null;
+                        lastSentArtId = 0;
                         lastReconnectAttemptUtc = utcNow;
                         await WaitWakeOrDelayAsync(ReconnectRetryInterval, ct);
                         continue;
@@ -807,6 +841,40 @@ public sealed class DigitalIdBridgeService : IDisposable
             await _wakeSignal.WaitAsync(delay, ct);
         }
         catch (OperationCanceledException) { }
+    }
+
+    private async Task<bool> StreamAlbumArtAsync(int artId, byte[] coverRgb565, CancellationToken ct)
+    {
+        const int width = MediaPlaybackSnapshot.CoverSize;  // 72
+        const int height = MediaPlaybackSnapshot.CoverSize; // 72
+        const int rowsPerChunk = 4;                         // 72 * 4 * 2 = 576 B -> 768 B Base64 (< 900 B line)
+        const int rowBytes = width * 2;
+
+        for (int y = 0; y < height; y += rowsPerChunk)
+        {
+            if (ct.IsCancellationRequested || !_transport.IsOpen)
+                return false;
+
+            // Abort early if user switched songs mid-transfer
+            lock (_stateLock)
+            {
+                if (_latestPayload != null && _latestPayload.Media.ArtId != artId)
+                    return false;
+            }
+
+            int h = Math.Min(rowsPerChunk, height - y);
+            int byteLen = h * rowBytes;
+            string b64 = Convert.ToBase64String(coverRgb565, y * rowBytes, byteLen);
+            string frame = $"{{\"type\":\"art\",\"id\":{artId},\"y\":{y},\"h\":{h},\"d\":\"{b64}\"}}";
+
+            if (!_transport.TryWriteLine(frame))
+                return false;
+
+            // Pace at ~78 ms per 820 B line so 115200 baud UART (~71 ms wire time) never overflows
+            await Task.Delay(78, ct);
+        }
+
+        return true;
     }
 
     private void SetBridgeStatus(bool connected, bool portBusy, string message)
