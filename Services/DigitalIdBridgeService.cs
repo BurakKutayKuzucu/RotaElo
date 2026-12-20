@@ -55,8 +55,10 @@ public interface ISerialPortTransport : IDisposable
     bool IsOpen { get; }
     bool LastOpenPortBusy => false;
     string? LastErrorMessage => null;
+    bool SupportsReadAck => false;
     bool TryOpen(string portName, int baudRate);
     bool TryWriteLine(string jsonLine);
+    string ReadAvailable() => string.Empty;
     void Close();
 }
 
@@ -80,6 +82,7 @@ public sealed class Win32SerialPortTransport : ISerialPortTransport
     public bool IsOpen => _handle != InvalidHandleValue && _handle != IntPtr.Zero;
     public bool LastOpenPortBusy { get; private set; }
     public string? LastErrorMessage { get; private set; }
+    public bool SupportsReadAck => true;
 
     public bool TryOpen(string portName, int baudRate = 115200)
     {
@@ -202,6 +205,32 @@ public sealed class Win32SerialPortTransport : ISerialPortTransport
         }
     }
 
+    /// <summary>
+    /// Non-blocking Win32 RX read: inspects cbInQue via ClearCommError and reads only
+    /// already-buffered bytes (0 ms stall) so ACKs work and RX FIFO never clogs.
+    /// </summary>
+    public string ReadAvailable()
+    {
+        if (!IsOpen) return string.Empty;
+
+        try
+        {
+            if (!ClearCommError(_handle, out _, out var stat) || stat.cbInQue == 0)
+                return string.Empty;
+
+            uint toRead = Math.Min(stat.cbInQue, 4096u);
+            byte[] buf = new byte[toRead];
+            if (!ReadFile(_handle, buf, toRead, out uint bytesRead, IntPtr.Zero) || bytesRead == 0)
+                return string.Empty;
+
+            return Encoding.UTF8.GetString(buf, 0, (int)bytesRead);
+        }
+        catch
+        {
+            return string.Empty;
+        }
+    }
+
     public void Close()
     {
         if (_handle != InvalidHandleValue && _handle != IntPtr.Zero)
@@ -243,6 +272,14 @@ public sealed class Win32SerialPortTransport : ISerialPortTransport
         public uint WriteTotalTimeoutConstant;
     }
 
+    [StructLayout(LayoutKind.Sequential)]
+    private struct COMSTAT
+    {
+        public uint Flags;
+        public uint cbInQue;
+        public uint cbOutQue;
+    }
+
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern IntPtr CreateFileW(
         string lpFileName,
@@ -261,6 +298,17 @@ public sealed class Win32SerialPortTransport : ISerialPortTransport
 
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool SetCommTimeouts(IntPtr hFile, ref COMMTIMEOUTS lpCommTimeouts);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool ClearCommError(IntPtr hFile, out uint lpErrors, out COMSTAT lpStat);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool ReadFile(
+        IntPtr hFile,
+        byte[] lpBuffer,
+        uint nNumberOfBytesToRead,
+        out uint lpNumberOfBytesRead,
+        IntPtr lpOverlapped);
 
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool WriteFile(
@@ -744,6 +792,16 @@ public sealed class DigitalIdBridgeService : IDisposable
                 DateTime utcNow = DateTime.UtcNow;
                 string json = SerializePayload(payload);
 
+                // Drain any pending ESP-32S reply bytes so Windows RX FIFO never clogs;
+                // if ESP-32S just rebooted ({"rx":"boot"}), force immediate sync + cover resend!
+                string pendingRx = _transport.ReadAvailable();
+                if (!string.IsNullOrEmpty(pendingRx) &&
+                    pendingRx.Contains("\"rx\":\"boot\"", StringComparison.Ordinal))
+                {
+                    lastSentJson = null;
+                    lastSentArtId = 0;
+                }
+
                 bool contentChanged = !string.Equals(json, lastSentJson, StringComparison.Ordinal);
                 TimeSpan sinceLastSend = utcNow - lastSentUtc;
                 bool periodicElapsed = sinceLastSend >= periodicInterval;
@@ -847,34 +905,102 @@ public sealed class DigitalIdBridgeService : IDisposable
     {
         const int width = MediaPlaybackSnapshot.CoverSize;  // 72
         const int height = MediaPlaybackSnapshot.CoverSize; // 72
-        const int rowsPerChunk = 4;                         // 72 * 4 * 2 = 576 B -> 768 B Base64 (< 900 B line)
+        const int rowsPerChunk = 4;                         // 72 * 4 * 2 = 576 B -> 768 B Base64 (~815 B line, 18 strips)
         const int rowBytes = width * 2;
 
-        for (int y = 0; y < height; y += rowsPerChunk)
-        {
-            if (ct.IsCancellationRequested || !_transport.IsOpen)
-                return false;
+        // Give ESP-32S 120 ms to finish fast SPI page switch (~18 ms on Core 1) before streaming cover
+        await Task.Delay(120, ct);
+        _ = _transport.ReadAvailable();
 
-            // Abort early if user switched songs mid-transfer
-            lock (_stateLock)
+        int startRow = 0;
+        for (int attempt = 0; attempt < 2; attempt++)
+        {
+            int stripDelayMs = attempt == 0 ? 74 : 84; // ~71 ms wire time at 115200 baud + clean Core 1 margin
+            var rxAccum = new StringBuilder(256);
+
+            for (int y = startRow; y < height; y += rowsPerChunk)
             {
-                if (_latestPayload != null && _latestPayload.Media.ArtId != artId)
+                if (ct.IsCancellationRequested || !_transport.IsOpen)
                     return false;
+
+                // Abort early if user switched songs mid-transfer
+                lock (_stateLock)
+                {
+                    if (_latestPayload != null && _latestPayload.Media.ArtId != artId)
+                        return false;
+                }
+
+                int h = Math.Min(rowsPerChunk, height - y);
+                int byteLen = h * rowBytes;
+                string b64 = Convert.ToBase64String(coverRgb565, y * rowBytes, byteLen);
+                string frame = $"{{\"type\":\"art\",\"id\":{artId},\"y\":{y},\"h\":{h},\"d\":\"{b64}\"}}";
+
+                if (!_transport.TryWriteLine(frame))
+                    return false;
+
+                await Task.Delay(stripDelayMs, ct);
+                string rxChunk = _transport.ReadAvailable();
+                if (!string.IsNullOrEmpty(rxChunk))
+                    rxAccum.Append(rxChunk);
             }
 
-            int h = Math.Min(rowsPerChunk, height - y);
-            int byteLen = h * rowBytes;
-            string b64 = Convert.ToBase64String(coverRgb565, y * rowBytes, byteLen);
-            string frame = $"{{\"type\":\"art\",\"id\":{artId},\"y\":{y},\"h\":{h},\"d\":\"{b64}\"}}";
+            if (!_transport.SupportsReadAck)
+                return true;
 
-            if (!_transport.TryWriteLine(frame))
-                return false;
+            // Wait up to 240 ms for ESP-32S bitmask-verified "art_done" confirmation
+            string expectedDone = $"\"rx\":\"art_done\",\"id\":{artId}";
+            string expectedMiss = $"\"rx\":\"art_miss\",\"id\":{artId}";
+            DateTime ackDeadline = DateTime.UtcNow.AddMilliseconds(240);
 
-            // Pace at ~78 ms per 820 B line so 115200 baud UART (~71 ms wire time) never overflows
-            await Task.Delay(78, ct);
+            while (DateTime.UtcNow < ackDeadline && !ct.IsCancellationRequested)
+            {
+                string rxNow = _transport.ReadAvailable();
+                if (!string.IsNullOrEmpty(rxNow))
+                    rxAccum.Append(rxNow);
+
+                string fullRx = rxAccum.ToString();
+                if (fullRx.Contains(expectedDone, StringComparison.Ordinal) ||
+                    fullRx.Contains("\"rx\":\"art_done\"}", StringComparison.Ordinal))
+                {
+                    return true;
+                }
+
+                if (fullRx.Contains(expectedMiss, StringComparison.Ordinal))
+                {
+                    // Resume right from the first missing row reported by ESP-32S
+                    startRow = ExtractFirstMissingRow(fullRx, rowsPerChunk);
+                    break;
+                }
+
+                await Task.Delay(25, ct);
+            }
+
+            // If no ACK arrived at all (e.g., ESP-32S was rebooting), retry cleanly from row 0 once
+            if (attempt == 0)
+            {
+                await Task.Delay(180, ct);
+                _ = _transport.ReadAvailable();
+            }
         }
 
         return true;
+    }
+
+    private static int ExtractFirstMissingRow(string rxText, int rowsPerChunk)
+    {
+        const string marker = "\"first\":";
+        int idx = rxText.LastIndexOf(marker, StringComparison.Ordinal);
+        if (idx < 0) return 0;
+
+        int start = idx + marker.Length;
+        int end = start;
+        while (end < rxText.Length && char.IsDigit(rxText[end]))
+            end++;
+
+        if (end > start && int.TryParse(rxText[start..end], out int row) && row >= 0 && row < MediaPlaybackSnapshot.CoverSize)
+            return (row / rowsPerChunk) * rowsPerChunk;
+
+        return 0;
     }
 
     private void SetBridgeStatus(bool connected, bool portBusy, string message)

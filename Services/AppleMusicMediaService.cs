@@ -357,6 +357,10 @@ internal sealed class WinRtGsmtcMediaProvider : IMediaSessionProvider
     private int _cachedArtId;
     private int _cachedAccentRgb565;
     private byte[]? _cachedCoverRgb565;
+    private bool _cachedCoverIsPlaceholder;
+    private DateTime _coverTrackChangedUtc = DateTime.MinValue;
+    private DateTime _coverRecheckUntilUtc = DateTime.MinValue;
+    private volatile bool _mediaPropsInvalidated;
     private int _artIdCounter = 100;
 
     public event Action? SessionStateInvalidated;
@@ -505,34 +509,66 @@ internal sealed class WinRtGsmtcMediaProvider : IMediaSessionProvider
                                     artist = albumArtist;
 
                                 string coverKey = $"{appId}|{title}|{artist}|{album}";
-                                if (string.Equals(coverKey, _cachedCoverKey, StringComparison.Ordinal) && _cachedCoverRgb565 != null)
+                                bool hasMeta = !string.IsNullOrWhiteSpace(title) || !string.IsNullOrWhiteSpace(artist);
+                                bool trackChanged = !string.Equals(coverKey, _cachedCoverKey, StringComparison.Ordinal);
+                                DateTime utcNow = DateTime.UtcNow;
+
+                                if (trackChanged)
                                 {
-                                    artId = _cachedArtId;
-                                    accentRgb565 = _cachedAccentRgb565;
-                                    coverRgb565 = _cachedCoverRgb565;
+                                    _cachedCoverKey = coverKey;
+                                    _cachedArtId = 0;
+                                    _cachedAccentRgb565 = 0;
+                                    _cachedCoverRgb565 = null;
+                                    _cachedCoverIsPlaceholder = false;
+                                    _coverTrackChangedUtc = utcNow;
+                                    // Apple Music for Windows often publishes a generic white-note placeholder
+                                    // for 0.3-3s before the real CDN artwork finishes downloading; re-check!
+                                    _coverRecheckUntilUtc = utcNow.AddSeconds(10);
                                 }
-                                else if (!string.IsNullOrWhiteSpace(title) || !string.IsNullOrWhiteSpace(artist))
+
+                                bool forceRecheck = _mediaPropsInvalidated;
+                                _mediaPropsInvalidated = false;
+
+                                bool shouldInspectThumb = hasMeta && (
+                                    trackChanged ||
+                                    forceRecheck ||
+                                    _cachedCoverRgb565 == null ||
+                                    _cachedCoverIsPlaceholder ||
+                                    utcNow < _coverRecheckUntilUtc);
+
+                                if (shouldInspectThumb)
                                 {
                                     var decoded = await TryReadCoverArtRgb565Async(mediaPropsPtr, ct);
                                     if (decoded.CoverBytes != null)
                                     {
-                                        _cachedCoverKey = coverKey;
-                                        _cachedArtId = Interlocked.Increment(ref _artIdCounter);
-                                        _cachedAccentRgb565 = decoded.AccentRgb565;
-                                        _cachedCoverRgb565 = decoded.CoverBytes;
+                                        bool isPlaceholder = IsLikelyPlaceholderCover(decoded.CoverBytes);
+                                        bool sameAsCached = _cachedCoverRgb565 != null &&
+                                            decoded.CoverBytes.AsSpan().SequenceEqual(_cachedCoverRgb565);
 
-                                        artId = _cachedArtId;
-                                        accentRgb565 = _cachedAccentRgb565;
-                                        coverRgb565 = _cachedCoverRgb565;
+                                        if (isPlaceholder && (utcNow - _coverTrackChangedUtc).TotalSeconds < 3.5)
+                                        {
+                                            // Wait briefly for Apple Music to swap its generic music-note placeholder
+                                            // with real artwork instead of wasting 1.4s streaming the placeholder.
+                                            _cachedCoverIsPlaceholder = true;
+                                            _coverRecheckUntilUtc = utcNow.AddSeconds(10);
+                                        }
+                                        else if (!sameAsCached)
+                                        {
+                                            _cachedArtId = Interlocked.Increment(ref _artIdCounter);
+                                            _cachedAccentRgb565 = decoded.AccentRgb565;
+                                            _cachedCoverRgb565 = decoded.CoverBytes;
+                                            _cachedCoverIsPlaceholder = isPlaceholder;
+                                            if (!isPlaceholder)
+                                                _coverRecheckUntilUtc = utcNow.AddSeconds(2);
+                                        }
                                     }
-                                    else
-                                    {
-                                        // Thumbnail may still be loading on track change; allow retry next poll
-                                        _cachedCoverKey = string.Empty;
-                                        _cachedArtId = 0;
-                                        _cachedAccentRgb565 = 0;
-                                        _cachedCoverRgb565 = null;
-                                    }
+                                }
+
+                                if (_cachedCoverRgb565 != null)
+                                {
+                                    artId = _cachedArtId;
+                                    accentRgb565 = _cachedAccentRgb565;
+                                    coverRgb565 = _cachedCoverRgb565;
                                 }
                             }
                         }
@@ -671,7 +707,7 @@ internal sealed class WinRtGsmtcMediaProvider : IMediaSessionProvider
                 if (addPlayback(_trackedSessionPtr, _playbackInfoSink.ComPointer, out _playbackInfoToken) != S_OK)
                     _playbackInfoToken = 0;
 
-                _mediaPropsSink = new WinRtEventSink(IID_MediaPropertiesChangedHandler, OnNativeEventFired);
+                _mediaPropsSink = new WinRtEventSink(IID_MediaPropertiesChangedHandler, OnMediaPropsChangedFired);
                 var addMedia = GetVtableDelegate<AddEventHandlerDelegate>(_trackedSessionPtr, 29);
                 if (addMedia(_trackedSessionPtr, _mediaPropsSink.ComPointer, out _mediaPropsToken) != S_OK)
                     _mediaPropsToken = 0;
@@ -716,6 +752,70 @@ internal sealed class WinRtGsmtcMediaProvider : IMediaSessionProvider
     private void OnNativeEventFired()
     {
         try { SessionStateInvalidated?.Invoke(); } catch { }
+    }
+
+    private void OnMediaPropsChangedFired()
+    {
+        _mediaPropsInvalidated = true;
+        try { SessionStateInvalidated?.Invoke(); } catch { }
+    }
+
+    /// <summary>
+    /// Detects Apple Music / iTunes generic monochrome loading placeholder (flat dark-gray box
+    /// with a centered gray/white music note icon) before CDN artwork finishes downloading.
+    /// Real monochrome photography has rich tonal variance across bins; placeholders sit in 2 flat bins.
+    /// </summary>
+    private static bool IsLikelyPlaceholderCover(byte[] coverRgb565)
+    {
+        if (coverRgb565.Length < MediaPlaybackSnapshot.CoverByteCount)
+            return true;
+
+        int pixelCount = MediaPlaybackSnapshot.CoverSize * MediaPlaybackSnapshot.CoverSize;
+        int saturated = 0;
+        Span<int> lumaBins = stackalloc int[16];
+        int borderMinLuma = 255;
+        int borderMaxLuma = 0;
+
+        for (int i = 0; i < pixelCount; i++)
+        {
+            ushort c = (ushort)(coverRgb565[i * 2] | (coverRgb565[i * 2 + 1] << 8));
+            int r = ((c >> 11) & 0x1F) << 3;
+            int g = ((c >> 5) & 0x3F) << 2;
+            int b = (c & 0x1F) << 3;
+
+            int maxC = Math.Max(r, Math.Max(g, b));
+            int minC = Math.Min(r, Math.Min(g, b));
+            if (maxC - minC > 26)
+                saturated++;
+
+            int luma = (r * 3 + g * 6 + b) / 10;
+            lumaBins[Math.Clamp(luma >> 4, 0, 15)]++;
+
+            int y = i / MediaPlaybackSnapshot.CoverSize;
+            int x = i % MediaPlaybackSnapshot.CoverSize;
+            if (x < 4 || x >= MediaPlaybackSnapshot.CoverSize - 4 || y < 4 || y >= MediaPlaybackSnapshot.CoverSize - 4)
+            {
+                if (luma < borderMinLuma) borderMinLuma = luma;
+                if (luma > borderMaxLuma) borderMaxLuma = luma;
+            }
+        }
+
+        // Any real colored album cover immediately fails the saturation gate
+        if (saturated > pixelCount / 50) // > 2% colored pixels
+            return false;
+
+        // Check if >= 86% of pixels sit in just 2 flat brightness levels AND border is completely flat
+        int top1 = 0, top2 = 0;
+        for (int b = 0; b < 16; b++)
+        {
+            int cnt = lumaBins[b];
+            if (cnt > top1) { top2 = top1; top1 = cnt; }
+            else if (cnt > top2) { top2 = cnt; }
+        }
+
+        bool twoToneFlat = (top1 + top2) >= (pixelCount * 86) / 100;
+        bool uniformBorder = (borderMaxLuma - borderMinLuma) <= 20;
+        return twoToneFlat && uniformBorder;
     }
 
     private static async Task<IntPtr> WaitAsyncOperationPtrResultAsync(IntPtr asyncOpPtr, CancellationToken ct)
