@@ -24,7 +24,10 @@ public sealed record DigitalIdTaskItem(
     [property: JsonPropertyName("title")] string Title,
     [property: JsonPropertyName("done")] bool Done);
 
-public sealed record DigitalIdIdleGifOption(string Id, string DisplayName);
+public sealed record DigitalIdIdleGifOption(string Id, string DisplayName)
+{
+    public override string ToString() => DisplayName;
+}
 
 public sealed record DigitalIdBridgeStatus(
     bool IsConnected,

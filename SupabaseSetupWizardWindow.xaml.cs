@@ -23,8 +23,13 @@ public partial class SupabaseSetupWizardWindow : Window
             faceit_elo integer not null default 1000 check (faceit_elo >= 100),
             faceit_level integer not null default 4 check (faceit_level between 1 and 10),
             idle_gif_id text not null default 'gengar',
+            mobile_snapshot jsonb not null default '{}'::jsonb,
+            mobile_actions jsonb not null default '[]'::jsonb,
             updated_at timestamptz not null default now()
         );
+        alter table public.app_state
+            add column if not exists mobile_snapshot jsonb not null default '{}'::jsonb,
+            add column if not exists mobile_actions jsonb not null default '[]'::jsonb;
         insert into public.app_state (id) values (1) on conflict (id) do nothing;
 
         create table if not exists public.tasks (

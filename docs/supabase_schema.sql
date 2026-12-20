@@ -15,8 +15,15 @@ create table if not exists public.app_state (
     faceit_elo integer not null default 1000 check (faceit_elo >= 100),
     faceit_level integer not null default 4 check (faceit_level between 1 and 10),
     idle_gif_id text not null default 'gengar',
+    mobile_snapshot jsonb not null default '{}'::jsonb,
+    mobile_actions jsonb not null default '[]'::jsonb,
     updated_at timestamptz not null default now()
 );
+
+-- Safe upgrade for existing databases created before v4.1 full mobile sync
+alter table public.app_state
+    add column if not exists mobile_snapshot jsonb not null default '{}'::jsonb,
+    add column if not exists mobile_actions jsonb not null default '[]'::jsonb;
 
 -- Ensure singleton row exists
 insert into public.app_state (id)

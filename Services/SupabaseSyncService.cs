@@ -33,7 +33,9 @@ public sealed record SupabaseAppStateRow(
     [property: JsonPropertyName("faceit_elo")] int FaceitElo,
     [property: JsonPropertyName("faceit_level")] int FaceitLevel,
     [property: JsonPropertyName("idle_gif_id")] string IdleGifId,
-    [property: JsonPropertyName("updated_at")] DateTimeOffset? UpdatedAt = null);
+    [property: JsonPropertyName("updated_at")] DateTimeOffset? UpdatedAt = null,
+    [property: JsonPropertyName("mobile_snapshot")] JsonElement? MobileSnapshot = null,
+    [property: JsonPropertyName("mobile_actions")] List<MobileActionItem>? MobileActions = null);
 
 public sealed record SupabaseTaskRow(
     [property: JsonPropertyName("id")] string Id,
@@ -86,6 +88,7 @@ public sealed class SupabaseSyncService : IDisposable
     // Tracks recent self-pushed signatures briefly to prevent echo feedback loops
     private string _lastPushedAppStateSignature = string.Empty;
     private DateTimeOffset _lastAppStatePushUtc = DateTimeOffset.MinValue;
+    private bool _supportsMobileColumns = true;
 
     public event Action<SupabaseAppStateRow>? RemoteAppStateReceived;
     public event Action<SupabaseTaskRow>? RemoteTaskUpserted;
@@ -220,6 +223,9 @@ public sealed class SupabaseSyncService : IDisposable
             ? pomodoro.SessionLabel.Trim()
             : $"{pomodoro.FocusMinutes}/{pomodoro.BreakMinutes}";
 
+        var snapshot = MobileSyncEngine.BuildSnapshot(data, today);
+        var snapshotElement = MobileSyncEngine.SerializeSnapshotToElement(snapshot, JsonOpts);
+
         return new SupabaseAppStateRow(
             Id: 1,
             PomodoroState: pomoState,
@@ -229,7 +235,9 @@ public sealed class SupabaseSyncService : IDisposable
             FaceitElo: elo.Elo,
             FaceitLevel: elo.Level,
             IdleGifId: DigitalIdBridgeService.NormalizeIdleGifId(data.Settings.DigitalIdIdleGifId),
-            UpdatedAt: now);
+            UpdatedAt: now,
+            MobileSnapshot: snapshotElement,
+            MobileActions: []);
     }
 
     /// <summary>
@@ -514,20 +522,45 @@ public sealed class SupabaseSyncService : IDisposable
 
         try
         {
+            bool includeMobileCols;
             lock (_lock)
             {
                 _lastPushedAppStateSignature = BuildAppStateSignature(state);
                 _lastAppStatePushUtc = DateTimeOffset.UtcNow;
+                includeMobileCols = _supportsMobileColumns;
             }
+
+            SupabaseAppStateRow toSend = includeMobileCols
+                ? state
+                : state with { MobileSnapshot = null, MobileActions = null };
 
             using var req = CreateRestRequest(HttpMethod.Post, $"{cfg.NormalizedUrl}/rest/v1/app_state?on_conflict=id", cfg);
             req.Headers.Add("Prefer", "resolution=merge-duplicates,return=minimal");
-            req.Content = new StringContent(JsonSerializer.Serialize(state, JsonOpts), Encoding.UTF8, "application/json");
+            req.Content = new StringContent(JsonSerializer.Serialize(toSend, JsonOpts), Encoding.UTF8, "application/json");
 
             using var resp = await _http.SendAsync(req, ct);
             if (!resp.IsSuccessStatusCode)
             {
                 string err = await resp.Content.ReadAsStringAsync(ct);
+                // Graceful fallback if DB hasn't run ALTER TABLE for mobile_snapshot/mobile_actions yet
+                if (includeMobileCols &&
+                    (int)resp.StatusCode == 400 &&
+                    (err.Contains("mobile_snapshot", StringComparison.OrdinalIgnoreCase) ||
+                     err.Contains("mobile_actions", StringComparison.OrdinalIgnoreCase)))
+                {
+                    lock (_lock) _supportsMobileColumns = false;
+                    var stripped = state with { MobileSnapshot = null, MobileActions = null };
+                    using var retryReq = CreateRestRequest(HttpMethod.Post, $"{cfg.NormalizedUrl}/rest/v1/app_state?on_conflict=id", cfg);
+                    retryReq.Headers.Add("Prefer", "resolution=merge-duplicates,return=minimal");
+                    retryReq.Content = new StringContent(JsonSerializer.Serialize(stripped, JsonOpts), Encoding.UTF8, "application/json");
+                    using var retryResp = await _http.SendAsync(retryReq, ct);
+                    if (retryResp.IsSuccessStatusCode)
+                    {
+                        UpdateStatus(true, CurrentStatus.IsRealtimeConnected, CurrentStatus.IsRealtimeConnected ? "Canlı bağlı" : "Senkronize edildi", DateTimeOffset.UtcNow);
+                        return (true, null);
+                    }
+                    err = await retryResp.Content.ReadAsStringAsync(ct);
+                }
                 return (false, $"app_state yazılamadı ({(int)resp.StatusCode}): {TrimError(err)}");
             }
 
@@ -744,11 +777,13 @@ public sealed class SupabaseSyncService : IDisposable
 
         if (parsed.Table == "app_state" && parsed.AppState != null)
         {
+            bool hasPendingMobileActions = parsed.AppState.MobileActions is { Count: > 0 };
             string sig = BuildAppStateSignature(parsed.AppState);
             bool isSelfEcho;
             lock (_lock)
             {
-                isSelfEcho = string.Equals(sig, _lastPushedAppStateSignature, StringComparison.Ordinal) &&
+                isSelfEcho = !hasPendingMobileActions &&
+                             string.Equals(sig, _lastPushedAppStateSignature, StringComparison.Ordinal) &&
                              (DateTimeOffset.UtcNow - _lastAppStatePushUtc) < TimeSpan.FromSeconds(4);
             }
 

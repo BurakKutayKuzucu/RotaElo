@@ -15,104 +15,247 @@
 </head>
 <body>
   <div class="app-shell">
-    <!-- Top Header -->
+    <!-- Compact Sticky Top Status Bar (Dynamic Island safe) -->
     <header class="topbar">
-      <div class="brand">
-        <span class="brand-dot" id="syncDot" aria-hidden="true"></span>
-        <div>
-          <h1 class="brand-title">RotaElo</h1>
-          <p class="brand-sub" id="syncStatusText">Bağlanıyor...</p>
-        </div>
-      </div>
-      <div class="topbar-actions">
+      <button class="brand-elo-pill" id="topEloJumpBtn" type="button">
+        <span class="mini-ring" id="topLevelRing">4</span>
+        <span class="brand-elo-stack">
+          <span class="brand-elo-val" id="topEloVal">1.000 ELO</span>
+          <span class="brand-sync-row">
+            <span class="sync-dot" id="syncDot"></span>
+            <span class="sync-label" id="syncStatusText">Bağlanıyor...</span>
+          </span>
+        </span>
+      </button>
+
+      <div class="topbar-right">
+        <button class="live-pomo-pill hidden" id="topPomoPill" type="button">
+          <span class="live-pulse"></span>
+          <span id="topPomoText">45:00</span>
+        </button>
         <button class="icon-btn" id="refreshBtn" type="button" title="Yenile" aria-label="Yenile">↻</button>
-        <button class="icon-btn" id="openSettingsBtn" type="button" title="Supabase Ayarları" aria-label="Ayarlar">⚙</button>
+        <button class="icon-btn" id="openSettingsBtn" type="button" title="Ayarlar" aria-label="Ayarlar">⚙</button>
       </div>
     </header>
 
-    <!-- Unconfigured Banner -->
+    <!-- Optional Setup / Migration Notice -->
     <section class="card notice-card hidden" id="setupBanner">
-      <p class="notice-text">Supabase bağlantısı henüz ayarlanmadı. Sağ üstteki ⚙ simgesinden <code>SUPABASE_URL</code> ve <code>SUPABASE_ANON_KEY</code> gir.</p>
+      <p class="notice-text" id="setupBannerText">Supabase bağlantısı henüz ayarlanmadı. Sağ üstteki ⚙ simgesinden URL ve Key gir.</p>
       <button class="btn btn-primary btn-sm" id="bannerConfigBtn" type="button">Bağlantıyı Ayarla</button>
     </section>
 
-    <!-- 1. FACEIT ELO / Level Card -->
-    <section class="card faceit-card">
-      <div class="faceit-left">
-        <div class="faceit-ring" id="faceitRing">
-          <span class="faceit-lvl-num" id="faceitLevelText">4</span>
-        </div>
-        <div class="faceit-meta">
-          <div class="faceit-elo-row">
-            <span class="faceit-elo" id="faceitEloText">1,000 ELO</span>
-            <span class="pill pill-muted" id="faceitTierTag">LVL 4</span>
+    <!-- ==================== TAB 1: TAKVİM & GÖREVLER & ALIŞKANLIKLAR ==================== -->
+    <main class="tab-view" id="view-calendar">
+      <!-- Monthly Calendar Grid -->
+      <section class="card cal-card">
+        <div class="cal-header">
+          <button class="cal-nav-btn" id="calPrevBtn" type="button" aria-label="Önceki Ay">‹</button>
+          <div class="cal-title-wrap">
+            <span class="cal-month-title" id="calMonthTitle">Aralık 2026</span>
+            <button class="chip-inline" id="calTodayBtn" type="button">Bugün</button>
           </div>
-          <div class="faceit-next" id="faceitNextText">51 ELO → Lv. 5</div>
+          <button class="cal-nav-btn" id="calNextBtn" type="button" aria-label="Sonraki Ay">›</button>
         </div>
-      </div>
-      <div class="faceit-bar-track">
-        <div class="faceit-bar-fill" id="faceitBarFill"></div>
-      </div>
-    </section>
 
-    <!-- 2. Pomodoro Controller Card -->
-    <section class="card pomo-card">
-      <div class="card-head">
-        <span class="card-title">Pomodoro</span>
-        <span class="pill" id="pomoStatePill">HAZIR</span>
-      </div>
+        <div class="cal-weekdays">
+          <span>Pzt</span><span>Sal</span><span>Çar</span><span>Per</span><span>Cum</span><span>Cmt</span><span>Paz</span>
+        </div>
+        <div class="cal-grid" id="calGrid"></div>
+      </section>
 
-      <div class="pomo-clock" id="pomoClock">45:00</div>
+      <!-- Selected Day Tasks & Events -->
+      <section class="card">
+        <div class="card-head">
+          <span class="card-title" id="selectedDateHeading">Bugünün Görevleri</span>
+          <span class="pill pill-muted" id="selectedDateBadge">—</span>
+        </div>
 
-      <div class="pomo-label-row">
-        <input id="pomoLabelInput" class="text-input" type="text" maxlength="32"
-               placeholder="Etiket (örn. EE201, Lab, Quiz...)" autocomplete="off" />
-      </div>
+        <form class="task-form" id="taskForm">
+          <input id="newTaskInput" class="text-input" type="text" maxlength="80"
+                 placeholder="Görev veya etkinlik ekle..." autocomplete="off" />
+          <button class="btn btn-primary btn-add" type="submit">Ekle</button>
+        </form>
 
-      <div class="pomo-controls">
-        <button class="btn btn-primary" id="pomoToggleBtn" type="button">Başlat</button>
-        <button class="btn btn-secondary" id="pomoResetBtn" type="button">Sıfırla</button>
-      </div>
+        <div class="kind-row" id="newTaskKindRow">
+          <button class="kind-chip active" data-kind="task" type="button">Görev (+50)</button>
+          <button class="kind-chip" data-kind="event" type="button">Anımsatıcı</button>
+          <button class="kind-chip" data-kind="bonus" type="button">Bonus (+50)</button>
+        </div>
 
-      <div class="preset-row">
-        <button class="chip-btn" data-mins="45" data-label="45/15" type="button">45 / 15</button>
-        <button class="chip-btn" data-mins="25" data-label="25/5" type="button">25 / 5</button>
-        <button class="chip-btn" data-mins="50" data-label="50/10" type="button">50 / 10</button>
-      </div>
-    </section>
+        <ul class="item-list" id="dayTaskList"></ul>
+        <p class="empty-hint hidden" id="dayTaskEmpty">Bu tarih için görev veya etkinlik yok.</p>
+      </section>
 
-    <!-- 3. Today's Special Tasks Card -->
-    <section class="card tasks-card">
-      <div class="card-head">
-        <span class="card-title">Bugünün Özel Görevleri</span>
-        <span class="pill pill-muted" id="todayDatePill">—</span>
-      </div>
+      <!-- Daily Habits -->
+      <section class="card">
+        <div class="card-head">
+          <span class="card-title">Alışkanlıklar</span>
+          <span class="pill pill-muted" id="habitsProgressPill">0/0</span>
+        </div>
 
-      <form class="task-form" id="taskForm">
-        <input id="newTaskInput" class="text-input" type="text" maxlength="80"
-               placeholder="Bugüne özel görev ekle (örn. EE201 HW3)..." autocomplete="off" />
-        <button class="btn btn-primary btn-add" type="submit">Ekle</button>
-      </form>
+        <ul class="item-list" id="habitList"></ul>
+        <p class="empty-hint hidden" id="habitEmpty">PC'den senkron bekleniyor veya alışkanlık ekli değil.</p>
 
-      <ul class="task-list" id="taskList"></ul>
-      <p class="empty-hint hidden" id="taskEmptyHint">Bugün için özel görev yok.</p>
-    </section>
+        <details class="offday-details hidden" id="offdaySection">
+          <summary class="offday-summary" id="offdaySummary">Off Günü / Bonus Yapılabilir (0)</summary>
+          <ul class="item-list offday-list" id="offdayHabitList"></ul>
+        </details>
+      </section>
+    </main>
 
-    <!-- 4. ESP-32S Idle GIF Picker -->
-    <section class="card gif-card">
-      <div class="card-head">
-        <span class="card-title">ESP-32S Bekleme GIF</span>
-        <span class="pill pill-muted" id="activeGifPill">gengar</span>
-      </div>
-      <div class="gif-grid" id="gifGrid"></div>
-    </section>
+    <!-- ==================== TAB 2: BAĞIMLILIKLAR & ÖZ KONTROL ==================== -->
+    <main class="tab-view hidden" id="view-addictions">
+      <section class="card date-bar-card">
+        <button class="cal-nav-btn" id="addPrevDayBtn" type="button">‹</button>
+        <div class="date-bar-mid">
+          <span class="date-bar-label" id="addDateLabel">Bugün</span>
+          <button class="chip-inline" id="addTodayBtn" type="button">Bugüne Dön</button>
+        </div>
+        <button class="cal-nav-btn" id="addNextDayBtn" type="button">›</button>
+      </section>
+
+      <div class="stack-gap" id="addictionCardsWrap"></div>
+      <p class="empty-hint hidden" id="addictionsEmpty">Bağımlılık kartları PC senkronundan sonra burada görünür.</p>
+    </main>
+
+    <!-- ==================== TAB 3: HAFTALIK DERS PROGRAMI ==================== -->
+    <main class="tab-view hidden" id="view-timetable">
+      <section class="card date-bar-card">
+        <button class="cal-nav-btn" id="ttPrevWeekBtn" type="button">‹</button>
+        <div class="date-bar-mid">
+          <span class="date-bar-label" id="ttWeekRangeLabel">Bu Hafta</span>
+          <button class="chip-inline" id="ttThisWeekBtn" type="button">Bu Hafta</button>
+        </div>
+        <button class="cal-nav-btn" id="ttNextWeekBtn" type="button">›</button>
+      </section>
+
+      <div class="day-pills" id="ttDayPills"></div>
+
+      <div class="stack-gap" id="ttCourseList"></div>
+      <p class="empty-hint hidden" id="ttEmpty">Bu gün için planlı ders yok.</p>
+    </main>
+
+    <!-- ==================== TAB 4: POMODORO ODAK ==================== -->
+    <main class="tab-view hidden" id="view-pomodoro">
+      <section class="card pomo-card">
+        <div class="card-head">
+          <span class="card-title">Pomodoro Odak</span>
+          <span class="pill" id="pomoStatePill">HAZIR</span>
+        </div>
+
+        <div class="pomo-clock" id="pomoClock">45:00</div>
+
+        <input id="pomoLabelInput" class="text-input pomo-label-input" type="text" maxlength="32"
+               placeholder="Ders / seans etiketi (örn. EE201)..." autocomplete="off" />
+
+        <div class="course-chips" id="pomoCourseChips"></div>
+
+        <div class="pomo-controls">
+          <button class="btn btn-primary" id="pomoToggleBtn" type="button">Başlat</button>
+          <button class="btn btn-secondary" id="pomoResetBtn" type="button">Sıfırla</button>
+        </div>
+
+        <div class="preset-row">
+          <button class="chip-btn" data-mins="45" data-label="45/15" type="button">45 / 15</button>
+          <button class="chip-btn" data-mins="25" data-label="25/5" type="button">25 / 5</button>
+          <button class="chip-btn" data-mins="50" data-label="50/10" type="button">50 / 10</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <span class="card-title">Haftalık Odak Hedefi</span>
+          <span class="pill pill-muted" id="pomoGoalPill">0 / 10</span>
+        </div>
+        <div class="progress-track">
+          <div class="progress-fill accent-fill" id="pomoGoalBar"></div>
+        </div>
+        <div class="mini-stats-row">
+          <span id="pomoWeekMinsText">0dk odak</span>
+          <span id="pomoWeekEloText">+0 ELO</span>
+        </div>
+      </section>
+    </main>
+
+    <!-- ==================== TAB 5: FACEIT PROFİL & İSTATİSTİK ==================== -->
+    <main class="tab-view hidden" id="view-profile">
+      <section class="card faceit-card">
+        <div class="faceit-top">
+          <div class="faceit-ring" id="faceitRing">
+            <span class="faceit-lvl-num" id="faceitLevelText">4</span>
+          </div>
+          <div class="faceit-meta">
+            <div class="faceit-elo-row">
+              <span class="faceit-elo" id="faceitEloText">1.000 ELO</span>
+              <span class="pill pill-muted" id="faceitTierTag">LVL 4</span>
+            </div>
+            <div class="faceit-next" id="faceitNextText">51 ELO → Lv. 5</div>
+            <div class="faceit-sub-metrics" id="faceitSubMetrics">Peak: 1.000 · Seri: 0W</div>
+          </div>
+        </div>
+        <div class="progress-track">
+          <div class="progress-fill" id="faceitBarFill"></div>
+        </div>
+
+        <div class="section-subhead">Son 10 Gün Formu</div>
+        <div class="form-row" id="faceitFormRow"></div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <span class="card-title">Haftalık Pomodoro</span>
+          <span class="pill pill-muted" id="profPomoBadge">0 seans</span>
+        </div>
+        <div class="bar-chart" id="profPomoChart"></div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <span class="card-title">Haftalık Limitler &amp; Harcama</span>
+          <span class="pill pill-muted" id="profAddSpendBadge">0 TL</span>
+        </div>
+        <div class="summary-grid-2" id="profAddSummaryGrid"></div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <span class="card-title">Son ELO Hareketleri</span>
+        </div>
+        <ul class="elo-history-list" id="eloHistoryList"></ul>
+        <p class="empty-hint hidden" id="eloHistoryEmpty">Henüz ELO kaydı yok.</p>
+      </section>
+    </main>
   </div>
 
-  <!-- Supabase Settings Modal -->
+  <!-- Native iOS Style Bottom Tab Bar -->
+  <nav class="bottom-nav" aria-label="Ana Menü">
+    <button class="nav-tab active" data-tab="calendar" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="4" width="18" height="17" rx="3"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+      <span>Takvim</span>
+    </button>
+    <button class="nav-tab" data-tab="addictions" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 3l7 4v5c0 4.5-3 7.8-7 9-4-1.2-7-4.5-7-9V7l7-4z"/></svg>
+      <span>Limitler</span>
+    </button>
+    <button class="nav-tab" data-tab="timetable" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M3 10h18M9 10v10M15 10v10"/></svg>
+      <span>Dersler</span>
+    </button>
+    <button class="nav-tab" data-tab="pomodoro" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 3h6"/></svg>
+      <span>Odak</span>
+    </button>
+    <button class="nav-tab" data-tab="profile" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 2l3 6.2 6.8 1-5 4.8 1.2 6.8L12 17.6 6 20.8l1.2-6.8-5-4.8 6.8-1L12 2z"/></svg>
+      <span>Profil</span>
+    </button>
+  </nav>
+
+  <!-- Settings Modal (Supabase + subtle ESP-32S GIF option tucked away) -->
   <div class="modal-backdrop hidden" id="settingsModal" role="dialog" aria-modal="true">
     <div class="modal-sheet">
       <div class="card-head">
-        <span class="card-title">Supabase Bağlantısı</span>
+        <span class="card-title">Ayarlar</span>
         <button class="icon-btn" id="closeSettingsBtn" type="button" aria-label="Kapat">✕</button>
       </div>
 
@@ -120,7 +263,17 @@
       <input id="cfgUrl" class="text-input" type="url" placeholder="https://xxxx.supabase.co" autocomplete="off" />
 
       <label class="field-label" for="cfgKey">SUPABASE_ANON_KEY</label>
-      <input id="cfgKey" class="text-input" type="password" placeholder="eyJhbGci..." autocomplete="off" />
+      <input id="cfgKey" class="text-input" type="password" placeholder="sb_publishable_..." autocomplete="off" />
+
+      <label class="field-label" for="cfgGifSelect">ESP-32S Bekleme GIF (Opsiyonel)</label>
+      <select id="cfgGifSelect" class="text-input">
+        <option value="gengar">Gengar</option>
+        <option value="retro_cat">Retro Kedi</option>
+        <option value="cyber_cat">Piksel Kedi</option>
+        <option value="waveform">EE Dalga</option>
+        <option value="coffee">Kahve Buharı</option>
+        <option value="radar">Minimal Radar</option>
+      </select>
 
       <div class="auth-divider">Opsiyonel (Auth RLS kullanıyorsan)</div>
       <label class="field-label" for="cfgEmail">E-posta</label>
@@ -131,13 +284,12 @@
       <p class="modal-msg" id="settingsMsg"></p>
 
       <div class="modal-actions">
-        <button class="btn btn-primary" id="saveSettingsBtn" type="button">Kaydet ve Bağlan</button>
-        <button class="btn btn-secondary" id="clearSettingsBtn" type="button">Temizle</button>
+        <button class="btn btn-primary" id="saveSettingsBtn" type="button">Kaydet</button>
+        <button class="btn btn-secondary" id="clearSettingsBtn" type="button">Sıfırla</button>
       </div>
     </div>
   </div>
 
-  <!-- Optional runtime env injected at Vercel build (never committed with real secrets) -->
   <script src="./config.js" onerror="void 0"></script>
   <script type="module" src="./app.js"></script>
 </body>

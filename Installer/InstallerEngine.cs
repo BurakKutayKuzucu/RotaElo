@@ -56,6 +56,16 @@ public static class InstallerEngine
         string exePath = Path.Combine(options.InstallDir, "RotaElo.exe");
         string icoPath = Path.Combine(options.InstallDir, "rotaelo.ico");
 
+        // Preserve user's optional personal custom icon if present in %AppData%\RotaElo
+        string userCustomIco = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+            AppName,
+            "custom_logo.ico");
+        if (File.Exists(userCustomIco))
+        {
+            try { File.Copy(userCustomIco, icoPath, overwrite: true); } catch { }
+        }
+
         onProgress?.Invoke(80, "Kısayollar oluşturuluyor...");
         if (options.CreateDesktopShortcut)
         {

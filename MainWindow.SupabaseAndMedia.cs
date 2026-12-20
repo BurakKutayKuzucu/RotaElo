@@ -11,6 +11,7 @@ public partial class MainWindow
     private readonly SupabaseSyncService _supabaseSync = new();
 
     private MediaPlaybackSnapshot _latestMediaSnapshot = MediaPlaybackSnapshot.Empty;
+    private readonly HashSet<string> _processedMobileActionIds = new(StringComparer.Ordinal);
     private bool _supabaseAndMediaInitialized;
     private bool _isApplyingRemoteSupabase;
     private string _lastSyncedAppStateSig = string.Empty;
@@ -144,6 +145,7 @@ public partial class MainWindow
     private void ApplyRemoteSupabaseAppState(SupabaseAppStateRow remote)
     {
         bool dataChanged = false;
+        bool hadPendingActions = remote.MobileActions is { Count: > 0 };
         _isApplyingRemoteSupabase = true;
         try
         {
@@ -153,17 +155,39 @@ public partial class MainWindow
 
             UpdatePomodoroUi();
             PopulateDigitalIdIdleGifCombo();
-            PushDigitalIdSnapshot();
+            if (dataChanged)
+            {
+                RefreshAll(checkLevelUp: true);
+                if (AddictionsOverlay.Visibility == Visibility.Visible) RenderAddictionsView();
+                if (TimetableOverlay.Visibility == Visibility.Visible) RenderTimetableView();
+            }
+            else
+            {
+                PushDigitalIdSnapshot();
+            }
         }
         finally
         {
             _isApplyingRemoteSupabase = false;
         }
+
+        // Push authoritative snapshot back & clear processed mobile_actions queue
+        if (hadPendingActions || dataChanged)
+        {
+            ScheduleSupabaseSyncFromLocalState(forceAppState: true, forceTasks: true);
+        }
     }
 
     private void ApplyRemoteSupabaseAppStateCore(SupabaseAppStateRow remote, ref bool dataChanged)
     {
-        // 1) Idle GIF selection
+        // 1) Process queued bidirectional mobile actions (Calendar, Habits, Timetable, Addictions)
+        if (remote.MobileActions is { Count: > 0 } &&
+            MobileSyncEngine.ApplyMobileActions(_data, remote.MobileActions, _processedMobileActionIds, _today))
+        {
+            dataChanged = true;
+        }
+
+        // 2) Idle GIF selection
         string normalizedGif = DigitalIdBridgeService.NormalizeIdleGifId(remote.IdleGifId);
         if (!string.Equals(_data.Settings.DigitalIdIdleGifId, normalizedGif, StringComparison.Ordinal))
         {
@@ -171,7 +195,7 @@ public partial class MainWindow
             dataChanged = true;
         }
 
-        // 2) Pomodoro state & countdown sync
+        // 3) Pomodoro state & countdown sync
         _pomodoro.ApplyRemoteState(
             remote.PomodoroState,
             remote.PomodoroEndAt,
@@ -281,7 +305,11 @@ public partial class MainWindow
         // Bucket running end_at to 5-second window to ignore local clock jitter while still detecting resets/jumps
         long endBucket = s.PomodoroEndAt.HasValue ? s.PomodoroEndAt.Value.ToUnixTimeSeconds() / 5 : 0;
         int pausedRem = s.PomodoroState == "paused" ? s.PomodoroRemainingSec : 0;
-        return $"{s.PomodoroState}|{endBucket}|{pausedRem}|{s.PomodoroLabel}|{s.FaceitElo}|{s.FaceitLevel}|{s.IdleGifId}";
+        string snapRaw = s.MobileSnapshot.HasValue ? s.MobileSnapshot.Value.GetRawText() : string.Empty;
+        string snapHash = string.IsNullOrEmpty(snapRaw)
+            ? string.Empty
+            : Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(snapRaw)));
+        return $"{s.PomodoroState}|{endBucket}|{pausedRem}|{s.PomodoroLabel}|{s.FaceitElo}|{s.FaceitLevel}|{s.IdleGifId}|{snapHash}";
     }
 
     private static string BuildTodayTasksKey(List<SupabaseTaskRow> tasks) =>
