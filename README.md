@@ -8,8 +8,9 @@
 ![Realtime](https://img.shields.io/badge/Sync-Supabase%20Realtime%20%2B%20Vercel%20PWA-3ECF8E?style=flat-square)
 ![Tests](https://img.shields.io/badge/Unit%20Tests-250%2B%20Passing-22C55E?style=flat-square)
 ![License](https://img.shields.io/badge/License-MIT-71717A?style=flat-square)
+[![Hardware](https://img.shields.io/badge/Hardware%20Repo-RotaElo--DeskHub%20(ESP--32S)-E7352C?style=flat-square)](https://github.com/BurakKutayKuzucu/RotaElo-DeskHub)
 
-**[English](#english) · [Türkçe](#türkçe) · [iPhone PWA & Supabase](#iphone-pwa--supabase-realtime) · [Scoped AI Assistant](#scoped-ai-assistant--motion)**
+**[English](#english) · [Türkçe](#türkçe) · [iPhone PWA & Supabase](#iphone-pwa--supabase-realtime) · [Scoped AI Assistant](#scoped-ai-assistant--motion) · [ESP-32S Hardware (`RotaElo-DeskHub`)](https://github.com/BurakKutayKuzucu/RotaElo-DeskHub)**
 
 ---
 
@@ -153,6 +154,14 @@ This project was intentionally built with **zero third-party NuGet packages** to
 * **Software Architecture & Verification:**
   * Clean modular C# / .NET 10 WPF architecture, atomic crash-safe file writes (`Flush(true)` + rolling 7-day backups), and **250+ deterministic unit tests across 21 test suites** covering scoped AI parsing/undo, mobile snapshot/action reconciliation, serial framing, WinRT GSMTC filtering, Supabase REST/Realtime parsing, FACEIT ELO boundaries, IMAP literals, DPAPI migration, and installer safety guards.
 
+### Hardware Companion Repo: [`RotaElo-DeskHub`](https://github.com/BurakKutayKuzucu/RotaElo-DeskHub) (ESP-32S + OpenSCAD CAD)
+
+RotaElo connects directly over USB (`115200 8N1`, Win32 `kernel32.dll` UART) to its dedicated open-source embedded companion repository — [**`RotaElo-DeskHub`**](https://github.com/BurakKutayKuzucu/RotaElo-DeskHub):
+
+* **Dual-Core FreeRTOS Firmware (ESP-32S):** Core 1 renders a 5-page ST7735S TFT UI + procedural screensavers with an `8 KB` UART ring buffer & IRAM `GPIO 0` ISR; Core 0 runs a bare-metal **~100 B RAM TLS MQTT 3.1.1 stream parser** for live **Bambu Lab P2S** 3D printer telemetry.
+* **Self-Healing `72×72` RGB565 Album Art over UART:** Streams live Apple Music / Spotify covers extracted via Windows WinRT GSMTC (`shcore.dll`, zero NuGet) with a 72-bit row completion bitmask & dominant-color frame accent.
+* **Parametric OpenSCAD Enclosure (`v2.1`):** 3D-printed zero-support `12°` desk stand with a single-piece compliant cantilever `BOOT` lever, `11 dBm` RF brownout elimination, and a Captive Wi-Fi SoftAP web config panel (`192.168.4.1`).
+
 ### Quick Start
 
 #### 1. Build Desktop App & Installer (Windows 10/11 + .NET 10 SDK)
@@ -254,6 +263,14 @@ Harici kütüphanelere yaslanmak yerine temel sistem, protokol, yapay zekâ ve d
   * **PostgreSQL** tablo tasarımı (`docs/supabase_schema.sql`), JSONB snapshot/kuyruk yapısı, `updated_at` trigger'ları, Row Level Security (RLS) ve iPhone Scriptable widget REST sorguları.
 * **Yazılım Mimarisi & Test Otomasyonu:**
   * Modüler C# / .NET 10 WPF mimarisi, atomik dosya yazımı (`Flush(true)` + 7 günlük yedekleme) ve kısıtlı AI asistanı, mobil snapshot/aksiyon uzlaştırması, seri port, GSMTC, Supabase, FACEIT ELO, IMAP, DPAPI ve kurulum güvenliğini kapsayan **21 test paketinde 250+ deterministik birim testi**.
+
+### Donanım Eşlikçi Reposu: [`RotaElo-DeskHub`](https://github.com/BurakKutayKuzucu/RotaElo-DeskHub) (ESP-32S + OpenSCAD CAD)
+
+RotaElo, USB (`115200 8N1`, Win32 `kernel32.dll` UART) üzerinden kendi açık kaynaklı gömülü donanım reposu olan [**`RotaElo-DeskHub`**](https://github.com/BurakKutayKuzucu/RotaElo-DeskHub) ile doğrudan haberleşir:
+
+* **Çift Çekirdekli FreeRTOS Yazılımı (ESP-32S):** Core 1, 5 sayfalık ST7735S TFT arayüzü + prosedürel ekran koruyucu, `8 KB` UART tamponu ve IRAM `GPIO 0` kesmesini sürerken; Core 0, canlı **Bambu Lab P2S** 3D yazıcı telemetrisi için **~100 byte RAM'de çalışan sıfırdan TLS MQTT 3.1.1 stream parser** koşturur.
+* **UART Üzerinden Kendini Onaran `72×72` RGB565 Albüm Kapağı:** Windows WinRT GSMTC (`shcore.dll`, sıfır NuGet) üzerinden alınan canlı Apple Music / Spotify kapaklarını 72-bit satır bitmask'i ve baskın renk çerçevesiyle cihaza aktarır.
+* **Parametrik OpenSCAD Kasa (`v2.1`):** Bambu Lab P2S'te desteksiz basılan `12°` açılı masaüstü standı, tek parça esnek `BOOT` kolu, `11 dBm` RF brownout koruması ve Wi-Fi SoftAP web ayar paneli (`192.168.4.1`).
 
 ### Hızlı Kurulum
 
