@@ -1016,6 +1016,7 @@ async function fetchInitialData() {
 
   if (stateRow) appState = { ...appState, ...stateRow };
   legacyTodayTasks = Array.isArray(taskRows) ? taskRows : [];
+  if (!$('syncDot').classList.contains('online')) setSyncStatus('online', 'Bağlı');
   renderAll();
 }
 
@@ -1212,8 +1213,17 @@ $('saveSettingsBtn').addEventListener('click', async () => {
 
 $('clearSettingsBtn').addEventListener('click', async () => {
   localStorage.removeItem(STORAGE_KEY);
-  await connectSupabase(null);
-  closeSettings();
+  try {
+    if ('caches' in window) {
+      const keys = await caches.keys();
+      await Promise.all(keys.map(k => caches.delete(k)));
+    }
+    if ('serviceWorker' in navigator) {
+      const regs = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(regs.map(r => r.unregister()));
+    }
+  } catch {}
+  window.location.reload();
 });
 
 // Live 1s countdown & iOS wake resync
