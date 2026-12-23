@@ -378,6 +378,27 @@
                                     <TextBlock Text="OTOMASYON &amp; SENKRON" FontSize="9.6" FontWeight="SemiBold"
                                                Foreground="{DynamicResource TextMutedBrush}" Margin="9,0,0,5" />
 
+                                    <!-- 5b. AI Asistan (Kısıtlı Gemini Komut Sohbeti) -->
+                                    <Button x:Name="SidebarNavAiBtn" Style="{StaticResource SidebarNavButtonStyle}"
+                                            ToolTip="Kısıtlı Gemini 3.5 Flash-Lite asistanı (doğal dilden takvime ekle)"
+                                            Click="SidebarNavAi_Click">
+                                        <Grid>
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Path Width="14" Height="14" Stretch="Uniform"
+                                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                                      StrokeThickness="1.6" Margin="2,0,10,0" VerticalAlignment="Center"
+                                                      Data="M 12,2 L 14.2,9.2 L 21.5,11.5 L 14.2,13.8 L 12,21 L 9.8,13.8 L 2.5,11.5 L 9.8,9.2 Z" />
+                                                <TextBlock Text="AI Asistan" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                            <Border Background="{DynamicResource SubtleSurfaceBrush}"
+                                                    BorderBrush="{DynamicResource BorderBrushMain}" BorderThickness="1"
+                                                    CornerRadius="6" Padding="5,1" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                                <TextBlock Text="AI" FontSize="9" FontWeight="Bold"
+                                                           Foreground="{DynamicResource AccentTextBrush}" />
+                                            </Border>
+                                        </Grid>
+                                    </Button>
+
                                     <!-- 6. Mailden Yakalananlar -->
                                     <Button x:Name="SidebarNavMailBtn" Style="{StaticResource SidebarNavButtonStyle}"
                                             Click="SidebarNavMail_Click">
@@ -1723,6 +1744,110 @@
 
                             </StackPanel>
                         </ScrollViewer>
+                    </Grid>
+                </Border>
+
+                <!-- ================= MAIN VIEW 4: SCOPED GEMINI AI ASSISTANT ================= -->
+                <Border x:Name="AiAssistantView"
+                        Grid.Row="1"
+                        Margin="14,12,14,14"
+                        Background="{DynamicResource PanelBgBrush}"
+                        BorderBrush="{DynamicResource BorderBrushMain}"
+                        BorderThickness="1"
+                        CornerRadius="14"
+                        Padding="18,14"
+                        Visibility="Collapsed">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <!-- Header -->
+                        <Grid Grid.Row="0" Margin="0,0,0,10">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="RotaElo AI Asistan" FontSize="16" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
+                                <Border Background="{DynamicResource AccentSoftBgBrush}"
+                                        BorderBrush="{DynamicResource AccentSoftBorderBrush}"
+                                        BorderThickness="1" CornerRadius="8" Padding="8,2" Margin="10,0,0,0"
+                                        VerticalAlignment="Center">
+                                    <TextBlock x:Name="AiModelBadgeText" Text="gemini-3.5-flash-lite · Kısıtlı Mod"
+                                               FontSize="10.2" FontWeight="SemiBold" Foreground="{DynamicResource AccentTextBrush}" />
+                                </Border>
+                            </StackPanel>
+
+                            <Button Style="{StaticResource GhostButtonStyle}"
+                                    Content="Sohbeti Temizle"
+                                    HorizontalAlignment="Right" VerticalAlignment="Center"
+                                    Click="AiClearChat_Click" />
+                        </Grid>
+
+                        <!-- Missing API Key Banner -->
+                        <Border x:Name="AiKeyWarningBanner" Grid.Row="1" Visibility="Collapsed"
+                                Background="{DynamicResource DangerSoftBgBrush}"
+                                BorderBrush="{DynamicResource DangerSoftBorderBrush}"
+                                BorderThickness="1" CornerRadius="10" Padding="12,8" Margin="0,0,0,10">
+                            <Grid>
+                                <TextBlock Text="Gemini API anahtarı henüz girilmemiş. Ücretsiz anahtarını Ayarlar'dan ekleyince anında çalışır."
+                                           FontSize="11.8" Foreground="{DynamicResource DangerTextBrush}"
+                                           VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,90,0" />
+                                <Button Style="{StaticResource PrimaryButtonStyle}" Content="Ayarları Aç"
+                                        HorizontalAlignment="Right" Padding="10,5" FontSize="11.2"
+                                        Click="AiOpenSettings_Click" />
+                            </Grid>
+                        </Border>
+
+                        <!-- Chat Messages Stream -->
+                        <ScrollViewer x:Name="AiMessagesScroll" Grid.Row="2"
+                                      VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                                      Margin="0,0,0,10">
+                            <StackPanel x:Name="AiMessagesPanel" Margin="0,2,6,4" />
+                        </ScrollViewer>
+
+                        <!-- Quick Starter Chips -->
+                        <WrapPanel Grid.Row="3" Margin="0,0,0,8">
+                            <Button Style="{StaticResource GhostButtonStyle}" FontSize="11" Padding="9,4" Margin="0,0,6,4"
+                                    Content="11 Ocak'ta CMPE finali var"
+                                    Tag="11 Ocak'ta CMPE finali var" Click="AiQuickPrompt_Click" />
+                            <Button Style="{StaticResource GhostButtonStyle}" FontSize="11" Padding="9,4" Margin="0,0,6,4"
+                                    Content="Bu hafta hangi sınavlarım var?"
+                                    Tag="Bu hafta hangi sınavlarım var?" Click="AiQuickPrompt_Click" />
+                            <Button Style="{StaticResource GhostButtonStyle}" FontSize="11" Padding="9,4" Margin="0,0,6,4"
+                                    Content="45 dk EE 201 Pomodoro başlat"
+                                    Tag="45 dk EE 201 Pomodoro başlat" Click="AiQuickPrompt_Click" />
+                            <Button Style="{StaticResource GhostButtonStyle}" FontSize="11" Padding="9,4" Margin="0,0,0,4"
+                                    Content="Bugün öz kontrol temiz"
+                                    Tag="Bugün öz kontrol temiz" Click="AiQuickPrompt_Click" />
+                        </WrapPanel>
+
+                        <!-- Input Bar -->
+                        <StackPanel Grid.Row="4">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBox x:Name="AiChatInputBox" Grid.Column="0"
+                                         Style="{StaticResource CleanTextBoxStyle}"
+                                         MinHeight="40" MaxHeight="90"
+                                         AcceptsReturn="True" TextWrapping="Wrap"
+                                         Padding="12,9" FontSize="12.8"
+                                         ToolTip="Örn: '11 Ocak 14:00 D230'da CMPE finali var' — Enter ile gönder"
+                                         KeyDown="AiChatInputBox_KeyDown" />
+                                <Button x:Name="AiSendButton" Grid.Column="1"
+                                        Style="{StaticResource PrimaryButtonStyle}"
+                                        Content="Gönder"
+                                        Height="40" Padding="18,0" Margin="8,0,0,0"
+                                        Click="AiSendButton_Click" />
+                            </Grid>
+                            <TextBlock x:Name="AiStatusHintText"
+                                       Text="Enter ile gönder · Doğrudan ekler ve her işlemde Geri Al butonu sunar (Ücretsiz API uyumlu)"
+                                       FontSize="10.5" Foreground="{DynamicResource TextMutedBrush}" Margin="2,5,0,0" />
+                        </StackPanel>
                     </Grid>
                 </Border>
                     </Grid>

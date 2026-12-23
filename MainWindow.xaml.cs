@@ -602,6 +602,7 @@ public partial class MainWindow : Window
     {
         // Update active state on static Apple Sidebar navigation items
         if (SidebarNavTodayBtn != null) SidebarNavTodayBtn.Tag = _activeTopTabId == TabCalendarId ? "Active" : null;
+        if (SidebarNavAiBtn != null) SidebarNavAiBtn.Tag = _activeTopTabId == TabAiId ? "Active" : null;
         if (SidebarNavMailBtn != null) SidebarNavMailBtn.Tag = _activeTopTabId == TabMailId ? "Active" : null;
         if (SidebarNavGoogleBtn != null) SidebarNavGoogleBtn.Tag = _activeTopTabId == TabGoogleId ? "Active" : null;
 
@@ -859,6 +860,7 @@ public partial class MainWindow : Window
             RoadmapMainView.Visibility = Visibility.Collapsed;
             MailInboxView.Visibility = Visibility.Collapsed;
             GoogleSyncView.Visibility = Visibility.Collapsed;
+            if (AiAssistantView != null) AiAssistantView.Visibility = Visibility.Collapsed;
             if (tabChanged && !_isInitializing) AnimateViewReveal(CalendarMainView);
 
             DayScoreLabelText.Text = _selectedDate == _today
@@ -889,6 +891,7 @@ public partial class MainWindow : Window
             RoadmapMainView.Visibility = Visibility.Collapsed;
             MailInboxView.Visibility = Visibility.Visible;
             GoogleSyncView.Visibility = Visibility.Collapsed;
+            if (AiAssistantView != null) AiAssistantView.Visibility = Visibility.Collapsed;
             if (tabChanged && !_isInitializing) AnimateViewReveal(MailInboxView);
 
             DayScoreLabelText.Text = "Okul Maili";
@@ -908,6 +911,7 @@ public partial class MainWindow : Window
             RoadmapMainView.Visibility = Visibility.Collapsed;
             MailInboxView.Visibility = Visibility.Collapsed;
             GoogleSyncView.Visibility = Visibility.Visible;
+            if (AiAssistantView != null) AiAssistantView.Visibility = Visibility.Collapsed;
             if (tabChanged && !_isInitializing) AnimateViewReveal(GoogleSyncView);
 
             var gs = _data.GoogleSettings;
@@ -922,11 +926,33 @@ public partial class MainWindow : Window
 
             RenderGoogleSyncView();
         }
+        else if (_activeTopTabId == TabAiId)
+        {
+            CalendarMainView.Visibility = Visibility.Collapsed;
+            RoadmapMainView.Visibility = Visibility.Collapsed;
+            MailInboxView.Visibility = Visibility.Collapsed;
+            GoogleSyncView.Visibility = Visibility.Collapsed;
+            if (AiAssistantView != null)
+            {
+                AiAssistantView.Visibility = Visibility.Visible;
+                if (tabChanged && !_isInitializing) AnimateViewReveal(AiAssistantView);
+            }
+
+            DayScoreLabelText.Text = "AI Asistan";
+            DayPercentText.Text = "Aktif";
+            DayPointsText.Text = MailAnalyzerService.ResolveModelId(_data.MailSettings?.GeminiModel);
+            DayPercentText.Foreground = ResBrush("AccentTextBrush");
+            if (AppleToolbarTitleText != null) AppleToolbarTitleText.Text = "AI Asistan";
+            if (AppleToolbarSubtitleText != null) AppleToolbarSubtitleText.Text = "Kısıtlı Gemini komut sohbeti · Otomatik takvim & odak";
+
+            RenderAiAssistantView();
+        }
         else if (activeTab != null)
         {
             CalendarMainView.Visibility = Visibility.Collapsed;
             MailInboxView.Visibility = Visibility.Collapsed;
             GoogleSyncView.Visibility = Visibility.Collapsed;
+            if (AiAssistantView != null) AiAssistantView.Visibility = Visibility.Collapsed;
             RoadmapMainView.Visibility = Visibility.Visible;
             if (tabChanged && !_isInitializing) AnimateViewReveal(RoadmapMainView);
 
