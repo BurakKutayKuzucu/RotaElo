@@ -822,19 +822,29 @@ function renderPomodoroTab() {
 
   const st = appState.pomodoro_state || 'idle';
   const pill = $('pomoStatePill');
-  const toggleBtn = $('pomoToggleBtn');
+  const warpLbl = $('pomoWarpLabel');
+  const pomoCard = document.querySelector('#view-pomodoro .pomo-card');
+  const wasRunning = pomoCard?.classList.contains('is-running');
+  if (pomoCard) {
+    pomoCard.classList.toggle('is-running', st === 'running');
+    if (st === 'running' && !wasRunning) {
+      pomoCard.classList.remove('ripple-burst');
+      void pomoCard.offsetWidth;
+      pomoCard.classList.add('ripple-burst');
+    }
+  }
   if (st === 'running') {
-    pill.textContent = 'ODAK';
-    pill.className = 'pill pill-running';
-    toggleBtn.textContent = 'Duraklat';
+    pill.textContent = 'ODAK AKTİF';
+    pill.className = 'pill';
+    if (warpLbl) warpLbl.textContent = 'AKTİF';
   } else if (st === 'paused') {
     pill.textContent = 'DURAKLATILDI';
     pill.className = 'pill pill-paused';
-    toggleBtn.textContent = 'Devam Et';
+    if (warpLbl) warpLbl.textContent = 'DEVAM';
   } else {
     pill.textContent = 'HAZIR';
     pill.className = 'pill pill-muted';
-    toggleBtn.textContent = 'Başlat';
+    if (warpLbl) warpLbl.textContent = 'BAŞLAT';
   }
 
   const labelInput = $('pomoLabelInput');

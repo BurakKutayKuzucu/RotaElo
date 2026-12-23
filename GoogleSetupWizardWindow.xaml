@@ -24,10 +24,10 @@
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
-            <!-- Pure-Black Draggable Header -->
+            <!-- Antigravity Obsidian Draggable Header -->
             <Border Grid.Row="0"
-                    Background="#000000"
-                    BorderBrush="#1E2024"
+                    Background="#090B10"
+                    BorderBrush="#1F2636"
                     BorderThickness="0,0,0,1"
                     Padding="18,12"
                     MouseLeftButtonDown="Header_MouseLeftButtonDown">

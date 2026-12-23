@@ -331,91 +331,111 @@ public partial class MainWindow : Window
 
         if (!useDark)
         {
-            SetBrush("AppBgBrush", "#F5F5F7");
-            SetBrush("SidebarBgBrush", "#ECEEF2");
-            SetBrush("HeaderBgBrush", "#F5F5F7");
+            SetBrush("AppBgBrush", "#F8F9FA");
+            SetBrush("SidebarBgBrush", "#F1F3F4");
+            SetBrush("HeaderBgBrush", "#F8F9FA");
             SetBrush("PanelBgBrush", "#FFFFFF");
-            SetBrush("SubtleSurfaceBrush", "#F2F2F7");
-            SetBrush("SurfaceHoverBrush", "#E5E5EA");
-            SetBrush("InputBgBrush", "#F2F2F7");
-            SetBrush("BorderBrushMain", "#D1D1D6");
-            SetBrush("BorderBrushSoft", "#E5E5EA");
+            SetBrush("SubtleSurfaceBrush", "#F1F3F4");
+            SetBrush("SurfaceHoverBrush", "#E8EAED");
+            SetBrush("InputBgBrush", "#F1F3F4");
+            SetBrush("BorderBrushMain", "#DADCE0");
+            SetBrush("BorderBrushSoft", "#E8EAED");
 
-            SetBrush("TextPrimaryBrush", "#1D1D1F");
-            SetBrush("TextSecondaryBrush", "#636366");
-            SetBrush("TextMutedBrush", "#8E8E93");
+            SetBrush("TextPrimaryBrush", "#202124");
+            SetBrush("TextSecondaryBrush", "#5F6368");
+            SetBrush("TextMutedBrush", "#80868B");
 
-            SetBrush("AccentBrush", "#007AFF");
-            SetBrush("AccentSoftBgBrush", "#1F007AFF");
-            SetBrush("AccentSoftBorderBrush", "#55007AFF");
-            SetBrush("AccentTextBrush", "#007AFF");
+            SetBrush("PrimaryBtnBgBrush", "#1A73E8");
+            SetBrush("PrimaryBtnFgBrush", "#FFFFFF");
+            SetBrush("PrimaryBtnHoverBgBrush", "#1765CC");
 
-            SetBrush("SuccessBrush", "#34C759");
-            SetBrush("SuccessSoftBgBrush", "#1F34C759");
-            SetBrush("SuccessSoftBorderBrush", "#5534C759");
-            SetBrush("SuccessTextBrush", "#248A3D");
+            SetBrush("AccentBrush", "#1A73E8");
+            SetBrush("AccentSoftBgBrush", "#181A73E8");
+            SetBrush("AccentSoftBorderBrush", "#4D1A73E8");
+            SetBrush("AccentTextBrush", "#1A73E8");
 
-            SetBrush("DangerBrush", "#FF3B30");
-            SetBrush("DangerSoftBgBrush", "#1FFF3B30");
-            SetBrush("DangerSoftBorderBrush", "#55FF3B30");
-            SetBrush("DangerTextBrush", "#D70015");
+            SetBrush("WarpAccentBrush", "#1D4ED8");
+            SetBrush("WarpGlowBrush", "#2563EB");
+            SetBrush("WarpSoftBgBrush", "#1A1D4ED8");
+            SetBrush("WarpSoftBorderBrush", "#551D4ED8");
+            SetBrush("WarpTextBrush", "#1E40AF");
 
-            SetBrush("StreakSoftBgBrush", "#24FF9F0A");
-            SetBrush("StreakSoftBorderBrush", "#66FF9F0A");
-            SetBrush("StreakTextBrush", "#B25000");
+            SetBrush("SuccessBrush", "#188038");
+            SetBrush("SuccessSoftBgBrush", "#1A188038");
+            SetBrush("SuccessSoftBorderBrush", "#4D188038");
+            SetBrush("SuccessTextBrush", "#137333");
 
-            SetBrush("TrackBgBrush", "#E5E5EA");
-            SetBrush("OverlayScrimBrush", "#59111827");
-            SetBrush("ScrollThumbBrush", "#C7C7CC");
+            SetBrush("DangerBrush", "#D93025");
+            SetBrush("DangerSoftBgBrush", "#1AD93025");
+            SetBrush("DangerSoftBorderBrush", "#4DD93025");
+            SetBrush("DangerTextBrush", "#C5221F");
 
-            RootBackgroundBrush.Color = Color.FromRgb(245, 245, 247);
+            SetBrush("StreakSoftBgBrush", "#1EEA580C");
+            SetBrush("StreakSoftBorderBrush", "#55EA580C");
+            SetBrush("StreakTextBrush", "#C2410C");
+
+            SetBrush("TrackBgBrush", "#E8EAED");
+            SetBrush("OverlayScrimBrush", "#660C0D0F");
+            SetBrush("ScrollThumbBrush", "#BDC1C6");
+
+            RootBackgroundBrush.Color = Color.FromRgb(248, 249, 250);
             if (ThemeSunIcon != null) ThemeSunIcon.Visibility = Visibility.Collapsed;
             if (ThemeMoonIcon != null) ThemeMoonIcon.Visibility = Visibility.Visible;
-            ThemeToggleButton.ToolTip = "Tema Değiştir (macOS Koyu Mod)";
+            ThemeToggleButton.ToolTip = "Tema Değiştir (Antigravity Koyu Mod)";
         }
         else
         {
-            SetBrush("AppBgBrush", "#1C1C1E");
-            SetBrush("SidebarBgBrush", "#161618");
-            SetBrush("HeaderBgBrush", "#1F1F22");
-            SetBrush("PanelBgBrush", "#242426");
-            SetBrush("SubtleSurfaceBrush", "#2C2C2E");
-            SetBrush("SurfaceHoverBrush", "#36363A");
-            SetBrush("InputBgBrush", "#1C1C1E");
-            SetBrush("BorderBrushMain", "#38383A");
-            SetBrush("BorderBrushSoft", "#2E2E30");
+            SetBrush("AppBgBrush", "#141518");
+            SetBrush("SidebarBgBrush", "#101114");
+            SetBrush("HeaderBgBrush", "#141518");
+            SetBrush("PanelBgBrush", "#1A1C20");
+            SetBrush("SubtleSurfaceBrush", "#21242A");
+            SetBrush("SurfaceHoverBrush", "#2A2D35");
+            SetBrush("InputBgBrush", "#131418");
+            SetBrush("BorderBrushMain", "#2E313A");
+            SetBrush("BorderBrushSoft", "#23262E");
 
-            SetBrush("TextPrimaryBrush", "#F5F5F7");
-            SetBrush("TextSecondaryBrush", "#AEAEB2");
-            SetBrush("TextMutedBrush", "#8E8E93");
+            SetBrush("TextPrimaryBrush", "#E8EAED");
+            SetBrush("TextSecondaryBrush", "#9AA0A6");
+            SetBrush("TextMutedBrush", "#6F7680");
 
-            SetBrush("AccentBrush", "#0A84FF");
-            SetBrush("AccentSoftBgBrush", "#260A84FF");
-            SetBrush("AccentSoftBorderBrush", "#550A84FF");
-            SetBrush("AccentTextBrush", "#409CFF");
+            SetBrush("PrimaryBtnBgBrush", "#1A73E8");
+            SetBrush("PrimaryBtnFgBrush", "#FFFFFF");
+            SetBrush("PrimaryBtnHoverBgBrush", "#2B7DE9");
 
-            SetBrush("SuccessBrush", "#30D158");
-            SetBrush("SuccessSoftBgBrush", "#2430D158");
-            SetBrush("SuccessSoftBorderBrush", "#5530D158");
-            SetBrush("SuccessTextBrush", "#30D158");
+            SetBrush("AccentBrush", "#4285F4");
+            SetBrush("AccentSoftBgBrush", "#1F4285F4");
+            SetBrush("AccentSoftBorderBrush", "#528AB4F8");
+            SetBrush("AccentTextBrush", "#8AB4F8");
 
-            SetBrush("DangerBrush", "#FF453A");
-            SetBrush("DangerSoftBgBrush", "#28FF453A");
-            SetBrush("DangerSoftBorderBrush", "#66FF453A");
-            SetBrush("DangerTextBrush", "#FF6961");
+            SetBrush("WarpAccentBrush", "#1E40AF");
+            SetBrush("WarpGlowBrush", "#3B82F6");
+            SetBrush("WarpSoftBgBrush", "#2C1E3A8A");
+            SetBrush("WarpSoftBorderBrush", "#783B82F6");
+            SetBrush("WarpTextBrush", "#93C5FD");
 
-            SetBrush("StreakSoftBgBrush", "#28FF9F0A");
-            SetBrush("StreakSoftBorderBrush", "#66FF9F0A");
-            SetBrush("StreakTextBrush", "#FF9F0A");
+            SetBrush("SuccessBrush", "#34A853");
+            SetBrush("SuccessSoftBgBrush", "#1F34A853");
+            SetBrush("SuccessSoftBorderBrush", "#4D34A853");
+            SetBrush("SuccessTextBrush", "#81C995");
 
-            SetBrush("TrackBgBrush", "#1C1C1E");
-            SetBrush("OverlayScrimBrush", "#99111214");
-            SetBrush("ScrollThumbBrush", "#48484A");
+            SetBrush("DangerBrush", "#EA4335");
+            SetBrush("DangerSoftBgBrush", "#22EA4335");
+            SetBrush("DangerSoftBorderBrush", "#55EA4335");
+            SetBrush("DangerTextBrush", "#F28B82");
 
-            RootBackgroundBrush.Color = Color.FromRgb(28, 28, 30);
+            SetBrush("StreakSoftBgBrush", "#1EF48120");
+            SetBrush("StreakSoftBorderBrush", "#52F48120");
+            SetBrush("StreakTextBrush", "#FB923C");
+
+            SetBrush("TrackBgBrush", "#23262E");
+            SetBrush("OverlayScrimBrush", "#C408090B");
+            SetBrush("ScrollThumbBrush", "#3C4043");
+
+            RootBackgroundBrush.Color = Color.FromRgb(20, 21, 24);
             if (ThemeSunIcon != null) ThemeSunIcon.Visibility = Visibility.Visible;
             if (ThemeMoonIcon != null) ThemeMoonIcon.Visibility = Visibility.Collapsed;
-            ThemeToggleButton.ToolTip = "Tema Değiştir (macOS Açık Mod)";
+            ThemeToggleButton.ToolTip = "Tema Değiştir (Antigravity Açık Mod)";
         }
 
         if (!_isInitializing)
@@ -830,12 +850,16 @@ public partial class MainWindow : Window
         RenderTopTabs();
 
         var activeTab = GetActiveRoadmapTab();
+        bool tabChanged = !string.Equals(_lastAnimatedTabId, _activeTopTabId, StringComparison.Ordinal);
+        _lastAnimatedTabId = _activeTopTabId;
+
         if (_activeTopTabId == TabCalendarId)
         {
             CalendarMainView.Visibility = Visibility.Visible;
             RoadmapMainView.Visibility = Visibility.Collapsed;
             MailInboxView.Visibility = Visibility.Collapsed;
             GoogleSyncView.Visibility = Visibility.Collapsed;
+            if (tabChanged && !_isInitializing) AnimateViewReveal(CalendarMainView);
 
             DayScoreLabelText.Text = _selectedDate == _today
                 ? "Bugünün Puanı"
@@ -865,6 +889,7 @@ public partial class MainWindow : Window
             RoadmapMainView.Visibility = Visibility.Collapsed;
             MailInboxView.Visibility = Visibility.Visible;
             GoogleSyncView.Visibility = Visibility.Collapsed;
+            if (tabChanged && !_isInitializing) AnimateViewReveal(MailInboxView);
 
             DayScoreLabelText.Text = "Okul Maili";
             DayPercentText.Text = $"{_data.PendingMailItems.Count} bekliyor";
@@ -883,6 +908,7 @@ public partial class MainWindow : Window
             RoadmapMainView.Visibility = Visibility.Collapsed;
             MailInboxView.Visibility = Visibility.Collapsed;
             GoogleSyncView.Visibility = Visibility.Visible;
+            if (tabChanged && !_isInitializing) AnimateViewReveal(GoogleSyncView);
 
             var gs = _data.GoogleSettings;
             DayScoreLabelText.Text = "Google Senkron";
@@ -902,6 +928,7 @@ public partial class MainWindow : Window
             MailInboxView.Visibility = Visibility.Collapsed;
             GoogleSyncView.Visibility = Visibility.Collapsed;
             RoadmapMainView.Visibility = Visibility.Visible;
+            if (tabChanged && !_isInitializing) AnimateViewReveal(RoadmapMainView);
 
             int done = activeTab.Items.Count(i => i.Status == CheckStatus.Done);
             int total = activeTab.Items.Count;
@@ -1054,10 +1081,7 @@ public partial class MainWindow : Window
 
         if (isSelected)
         {
-            circle.Background = new LinearGradientBrush(
-                Color.FromRgb(139, 92, 246),
-                Color.FromRgb(124, 58, 237),
-                45);
+            circle.Background = ResBrush("PrimaryBtnBgBrush");
             circle.BorderThickness = new Thickness(0);
             defaultCircleBg = circle.Background;
         }
@@ -3435,7 +3459,7 @@ public partial class MainWindow : Window
         RefreshGoogleSettingsUi();
 
         _isUpdatingSettingsUi = false;
-        SettingsOverlay.Visibility = Visibility.Visible;
+        AnimateOverlayOpen(SettingsOverlay);
     }
 
     private void SettingsSubTab_Changed(object sender, RoutedEventArgs e)

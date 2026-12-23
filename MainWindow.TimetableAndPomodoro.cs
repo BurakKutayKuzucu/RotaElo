@@ -100,7 +100,7 @@ public partial class MainWindow
         _editingCourse = null;
 
         RenderTimetableView();
-        TimetableOverlay.Visibility = Visibility.Visible;
+        AnimateOverlayOpen(TimetableOverlay);
     }
 
     private void CloseTimetable_Click(object sender, RoutedEventArgs e)
@@ -823,7 +823,7 @@ public partial class MainWindow
         SyncPomodoroSettingsInputs();
         RenderPomodoroCourseChips();
         UpdatePomodoroUi();
-        PomodoroOverlay.Visibility = Visibility.Visible;
+        AnimateOverlayOpen(PomodoroOverlay);
     }
 
     private void ClosePomodoro_Click(object sender, RoutedEventArgs e)
@@ -1047,16 +1047,26 @@ public partial class MainWindow
         bool isFocus = _pomodoro.CurrentPhase == PomodoroPhase.Focus;
         PomodoroTimerText.Text = _pomodoro.FormattedRemaining;
         PomodoroPhaseText.Text = isFocus ? "ODAK SEANSI" : "MOLA";
-        PomodoroPhaseBadge.Background = isFocus ? ResBrush("AccentSoftBgBrush") : ResBrush("SuccessSoftBgBrush");
-        PomodoroPhaseBadge.BorderBrush = isFocus ? ResBrush("AccentSoftBorderBrush") : ResBrush("SuccessSoftBorderBrush");
-        PomodoroPhaseText.Foreground = isFocus ? ResBrush("AccentTextBrush") : ResBrush("SuccessTextBrush");
+        PomodoroPhaseBadge.Background = isFocus
+            ? (_pomodoro.IsRunning ? ResBrush("WarpSoftBgBrush") : ResBrush("SubtleSurfaceBrush"))
+            : ResBrush("SuccessSoftBgBrush");
+        PomodoroPhaseBadge.BorderBrush = isFocus
+            ? (_pomodoro.IsRunning ? ResBrush("WarpSoftBorderBrush") : ResBrush("BorderBrushMain"))
+            : ResBrush("SuccessSoftBorderBrush");
+        PomodoroPhaseText.Foreground = isFocus
+            ? (_pomodoro.IsRunning ? ResBrush("WarpTextBrush") : ResBrush("TextSecondaryBrush"))
+            : ResBrush("SuccessTextBrush");
 
-        PomodoroStartPauseBtn.Content = _pomodoro.IsRunning ? "Duraklat" : "Başlat";
         PomodoroSwitchPhaseBtn.Content = isFocus ? "Molaya Geç" : "Odağa Geç";
 
         double trackWidth = PomodoroProgressTrack.ActualWidth > 0 ? PomodoroProgressTrack.ActualWidth : 408.0;
-        PomodoroProgressFill.Width = Math.Clamp(trackWidth * _pomodoro.ProgressRatio, 0, trackWidth);
-        PomodoroProgressFill.Background = isFocus ? ResBrush("AccentBrush") : ResBrush("SuccessBrush");
+        double targetBarW = Math.Clamp(trackWidth * _pomodoro.ProgressRatio, 0, trackWidth);
+        SetBarWidth(PomodoroProgressFill, targetBarW, animate: true);
+        PomodoroProgressFill.Background = isFocus
+            ? (_pomodoro.IsRunning ? ResBrush("WarpActiveGrad") : ResBrush("PrimaryBtnBgBrush"))
+            : ResBrush("SuccessBrush");
+
+        UpdateWarpPomodoroHalo(_pomodoro.IsRunning, isFocus);
 
         // Header live countdown badge next to 'Bugüne Dön'
         if (_pomodoro.IsRunning)

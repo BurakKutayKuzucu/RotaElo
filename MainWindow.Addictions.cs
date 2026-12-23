@@ -31,7 +31,7 @@ public partial class MainWindow
         _editingAddiction = null;
         AddictionEditorBorder.Visibility = Visibility.Collapsed;
         RenderAddictionsView();
-        AddictionsOverlay.Visibility = Visibility.Visible;
+        AnimateOverlayOpen(AddictionsOverlay);
     }
 
     private void OpenAddictionsFromProfile_Click(object sender, RoutedEventArgs e)

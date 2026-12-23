@@ -77,7 +77,7 @@ public partial class MainWindow
         ProfileBackupStatusText.Visibility = Visibility.Collapsed;
         ProfileScanFeedbackText.Visibility = Visibility.Collapsed;
         RenderProfileView();
-        ProfileOverlay.Visibility = Visibility.Visible;
+        AnimateOverlayOpen(ProfileOverlay);
     }
 
     private void CloseProfile_Click(object sender, RoutedEventArgs e)

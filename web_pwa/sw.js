@@ -1,4 +1,4 @@
-const CACHE_NAME = 'rotaelo-pwa-v2';
+const CACHE_NAME = 'rotaelo-pwa-v3';
 const SHELL_ASSETS = [
   './',
   './index.html',
