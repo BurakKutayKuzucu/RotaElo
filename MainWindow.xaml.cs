@@ -3467,6 +3467,24 @@ public partial class MainWindow : Window
         GmailAppPasswordBox.Password = secretStatus.Secrets.GmailAppPassword;
         GeminiApiKeyBox.Password = secretStatus.Secrets.GeminiApiKey;
 
+        // Hybrid AI Engine settings (Move 1 Local Fast-Path + Move 2 Optional OpenAI-compatible provider)
+        EnableLocalFastPathCheckBox.IsChecked = ms.EnableLocalFastPath;
+        AiProviderApiKeyBox.Password = secretStatus.Secrets.AiProviderApiKey ?? string.Empty;
+        AiCustomModelBox.Text = ms.AiCustomModel ?? string.Empty;
+        AiCustomBaseUrlBox.Text = ms.AiCustomBaseUrl ?? string.Empty;
+        string targetProv = string.IsNullOrWhiteSpace(ms.AiProvider) ? "gemini" : ms.AiProvider.Trim().ToLowerInvariant();
+        foreach (ComboBoxItem item in AiProviderComboBox.Items)
+        {
+            if (string.Equals(item.Tag as string, targetProv, StringComparison.OrdinalIgnoreCase))
+            {
+                AiProviderComboBox.SelectedItem = item;
+                break;
+            }
+        }
+        if (AiProviderComboBox.SelectedItem == null && AiProviderComboBox.Items.Count > 0)
+            AiProviderComboBox.SelectedIndex = 0;
+        UpdateAiProviderUiVisibility();
+
         if (secretStatus.CorruptedOrUnreadable)
         {
             MailSettingsFeedbackText.Text = secretStatus.ErrorMessage ?? "DPAPI şifre dosyası okunamadı; lütfen anahtarları yeniden gir.";
@@ -3537,15 +3555,47 @@ public partial class MainWindow : Window
             : "08:30";
         ms.AutoAddToCalendar = AutoAddMailCheckBox.IsChecked == true;
         ms.EnableDailySummaryEmail = EnableDailySummaryCheckBox.IsChecked == true;
+        ms.EnableLocalFastPath = EnableLocalFastPathCheckBox.IsChecked != false;
+        ms.AiProvider = (AiProviderComboBox.SelectedItem as ComboBoxItem)?.Tag as string ?? "gemini";
+        ms.AiCustomModel = AiCustomModelBox.Text.Trim();
+        ms.AiCustomBaseUrl = AiCustomBaseUrlBox.Text.Trim();
 
         var existingSecrets = _secretStore.Load();
         _secretStore.Save(existingSecrets with
         {
             GeminiApiKey = GeminiApiKeyBox.Password.Trim(),
-            GmailAppPassword = GmailAppPasswordBox.Password.Trim()
+            GmailAppPassword = GmailAppPasswordBox.Password.Trim(),
+            AiProviderApiKey = AiProviderApiKeyBox.Password.Trim()
         });
 
         _storage.Save(_data);
+        if (_activeTopTabId == TabAiId) RenderAiAssistantView();
+    }
+
+    private void AiProviderComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        UpdateAiProviderUiVisibility();
+    }
+
+    private void UpdateAiProviderUiVisibility()
+    {
+        if (AiProviderComboBox == null || AiProviderExtraPanel == null) return;
+        string prov = (AiProviderComboBox.SelectedItem as ComboBoxItem)?.Tag as string ?? "gemini";
+        bool isExtra = !prov.Equals("gemini", StringComparison.OrdinalIgnoreCase);
+        AiProviderExtraPanel.Visibility = isExtra ? Visibility.Visible : Visibility.Collapsed;
+        if (AiCustomBaseUrlPanel != null)
+            AiCustomBaseUrlPanel.Visibility = prov.Equals("custom", StringComparison.OrdinalIgnoreCase) ? Visibility.Visible : Visibility.Collapsed;
+        if (AiProviderKeyLabelText != null)
+        {
+            AiProviderKeyLabelText.Text = prov switch
+            {
+                "openai" => "OpenAI API Key (sk-... · DPAPI şifreli · varsayılan: gpt-5-nano)",
+                "groq" => "Groq API Key (gsk_... · DPAPI şifreli · varsayılan: openai/gpt-oss-20b)",
+                "deepseek" => "DeepSeek API Key (sk-... · DPAPI şifreli · varsayılan: deepseek-chat)",
+                "custom" => "Özel Endpoint API Key (DPAPI şifreli)",
+                _ => "Sağlayıcı API Key (DPAPI şifreli)"
+            };
+        }
     }
 
     private void SaveMailSettings_Click(object sender, RoutedEventArgs e)

@@ -72,7 +72,18 @@ public sealed class AiAssistantResponse
 
     [JsonIgnore]
     public string? UsedModelId { get; set; }
+
+    [JsonIgnore]
+    public bool HandledLocally { get; set; }
 }
+
+public sealed record ResolvedAiProvider(
+    string ProviderId,
+    string DisplayName,
+    string EndpointUrl,
+    string ModelId,
+    string ApiKey,
+    bool IsOpenAiCompatible);
 
 public sealed record ExecutedAiAction(
     string Summary,
@@ -106,7 +117,110 @@ public class AiAssistantService
         _http = httpClient ?? SharedHttp;
     }
 
+    public static ResolvedAiProvider ResolveProvider(MailAutomationSettings? settings, SecretBundle secrets)
+    {
+        string provider = (settings?.AiProvider ?? "gemini").Trim().ToLowerInvariant();
+        string customModel = (settings?.AiCustomModel ?? string.Empty).Trim();
+        string customBase = (settings?.AiCustomBaseUrl ?? string.Empty).Trim().TrimEnd('/');
+
+        return provider switch
+        {
+            "openai" => new ResolvedAiProvider(
+                "openai",
+                "OpenAI",
+                "https://api.openai.com/v1/chat/completions",
+                string.IsNullOrWhiteSpace(customModel) ? "gpt-5-nano" : customModel,
+                (secrets.AiProviderApiKey ?? string.Empty).Trim(),
+                IsOpenAiCompatible: true),
+
+            "groq" => new ResolvedAiProvider(
+                "groq",
+                "Groq",
+                "https://api.groq.com/openai/v1/chat/completions",
+                string.IsNullOrWhiteSpace(customModel) ? "openai/gpt-oss-20b" : customModel,
+                (secrets.AiProviderApiKey ?? string.Empty).Trim(),
+                IsOpenAiCompatible: true),
+
+            "deepseek" => new ResolvedAiProvider(
+                "deepseek",
+                "DeepSeek",
+                "https://api.deepseek.com/chat/completions",
+                string.IsNullOrWhiteSpace(customModel) ? "deepseek-chat" : customModel,
+                (secrets.AiProviderApiKey ?? string.Empty).Trim(),
+                IsOpenAiCompatible: true),
+
+            "custom" => new ResolvedAiProvider(
+                "custom",
+                "Özel API",
+                NormalizeOpenAiEndpoint(customBase),
+                string.IsNullOrWhiteSpace(customModel) ? "gpt-5-nano" : customModel,
+                (secrets.AiProviderApiKey ?? string.Empty).Trim(),
+                IsOpenAiCompatible: true),
+
+            _ => new ResolvedAiProvider(
+                "gemini",
+                "Gemini",
+                string.Empty,
+                MailAnalyzerService.ResolveModelId(settings?.GeminiModel),
+                (secrets.GeminiApiKey ?? string.Empty).Trim(),
+                IsOpenAiCompatible: false)
+        };
+    }
+
+    public static string NormalizeOpenAiEndpoint(string baseUrl)
+    {
+        if (string.IsNullOrWhiteSpace(baseUrl))
+            return "https://api.openai.com/v1/chat/completions";
+        string trimmed = baseUrl.Trim().TrimEnd('/');
+        if (trimmed.EndsWith("/chat/completions", StringComparison.OrdinalIgnoreCase))
+            return trimmed;
+        return trimmed + "/chat/completions";
+    }
+
+    /// <summary>
+    /// Unified entry point:
+    /// 1) Runs zero-token, 0 ms Local Turkish Fast-Path first (if enabled) for routine scheduling/pomodoro/habit/addiction/query commands.
+    /// 2) Falls back seamlessly to Gemini or optional OpenAI-compatible provider (OpenAI gpt-5-nano, Groq, DeepSeek, Custom) for complex/free-form prompts.
+    /// </summary>
     public async Task<AiAssistantResponse> SendMessageAsync(
+        string userMessage,
+        IReadOnlyList<AiChatTurn> recentTurns,
+        AppData data,
+        PomodoroService pomodoro,
+        SecretBundle secrets,
+        DateOnly? todayOverride = null,
+        CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(userMessage))
+            throw new ArgumentException("Mesaj boş olamaz.", nameof(userMessage));
+
+        DateOnly today = todayOverride ?? DateOnly.FromDateTime(DateTime.Today);
+
+        // Move 1: Zero-token, 0 ms offline Turkish Fast-Path
+        bool fastPathEnabled = data.MailSettings?.EnableLocalFastPath ?? true;
+        if (fastPathEnabled)
+        {
+            var local = TryHandleLocally(userMessage, data, pomodoro, today);
+            if (local != null)
+                return local;
+        }
+
+        // Move 2: Cloud LLM (Gemini default OR optional OpenAI / Groq / DeepSeek / Custom)
+        var provider = ResolveProvider(data.MailSettings, secrets);
+        if (string.IsNullOrWhiteSpace(provider.ApiKey))
+        {
+            throw new InvalidOperationException(
+                $"Bu serbest/karmaşık soru için bulut AI anahtarı gerekiyor ({provider.DisplayName}). Basit ekleme/Pomodoro/öz kontrol komutları anahtarsız da çalışır; bulut sohbeti için Ayarlar → Mail & AI bölümünden API anahtarı ekle.");
+        }
+
+        if (provider.IsOpenAiCompatible)
+            return await SendOpenAiCompatibleAsync(userMessage, recentTurns, data, pomodoro, provider, today, ct).ConfigureAwait(false);
+
+        return await SendGeminiAsync(userMessage, recentTurns, data, pomodoro, provider.ApiKey, today, ct).ConfigureAwait(false);
+    }
+
+    // Backward-compatible overload used by unit tests
+    public Task<AiAssistantResponse> SendMessageAsync(
         string userMessage,
         IReadOnlyList<AiChatTurn> recentTurns,
         AppData data,
@@ -115,12 +229,135 @@ public class AiAssistantService
         DateOnly? todayOverride = null,
         CancellationToken ct = default)
     {
-        if (string.IsNullOrWhiteSpace(userMessage))
-            throw new ArgumentException("Mesaj boş olamaz.", nameof(userMessage));
-        if (string.IsNullOrWhiteSpace(geminiApiKey))
-            throw new InvalidOperationException("Gemini API anahtarı bulunamadı. Ayarlar → Mail & AI Otomasyon bölümünden ücretsiz API anahtarını ekleyebilirsin.");
+        var bundle = new SecretBundle(geminiApiKey, string.Empty);
+        return SendMessageAsync(userMessage, recentTurns, data, pomodoro, bundle, todayOverride, ct);
+    }
 
-        DateOnly today = todayOverride ?? DateOnly.FromDateTime(DateTime.Today);
+    private async Task<AiAssistantResponse> SendOpenAiCompatibleAsync(
+        string userMessage,
+        IReadOnlyList<AiChatTurn> recentTurns,
+        AppData data,
+        PomodoroService pomodoro,
+        ResolvedAiProvider provider,
+        DateOnly today,
+        CancellationToken ct)
+    {
+        string systemPrompt = BuildScopedSystemInstruction(today, data, pomodoro) +
+            "\nJSON FORMATI (ZORUNLU): Yanıtını yalnızca geçerli bir JSON nesnesi olarak döndür: " +
+            "{\"reply\":\"kısa Türkçe yanıt\",\"actions\":[{\"type\":\"add_task|complete_task|add_habit|complete_habit|start_pomodoro|log_addiction|none\",\"title\":null,\"date\":\"YYYY-MM-DD\",\"startTime\":null,\"endTime\":null,\"location\":null,\"category\":\"Sınav|Ödev|Lab|Proje|Event|Genel\",\"kind\":\"task|reminder|bonus\",\"points\":60,\"targetCount\":1,\"pomodoroMinutes\":null,\"pomodoroLabel\":null,\"addictionName\":null,\"addictionDelta\":null,\"addictionClean\":null}]}";
+
+        var messages = new List<object>
+        {
+            new { role = "system", content = systemPrompt }
+        };
+
+        int startIdx = Math.Max(0, recentTurns.Count - 4);
+        for (int i = startIdx; i < recentTurns.Count; i++)
+        {
+            var turn = recentTurns[i];
+            if (string.IsNullOrWhiteSpace(turn.Text)) continue;
+            messages.Add(new
+            {
+                role = turn.Role == "model" ? "assistant" : "user",
+                content = turn.Text.Length > 400 ? turn.Text[..400] : turn.Text
+            });
+        }
+        messages.Add(new { role = "user", content = userMessage.Trim() });
+
+        // Omit temperature on gpt-5* models (OpenAI reasoning models enforce default temperature)
+        bool isGpt5 = provider.ModelId.StartsWith("gpt-5", StringComparison.OrdinalIgnoreCase) ||
+                      provider.ModelId.StartsWith("o1", StringComparison.OrdinalIgnoreCase) ||
+                      provider.ModelId.StartsWith("o3", StringComparison.OrdinalIgnoreCase) ||
+                      provider.ModelId.StartsWith("o4", StringComparison.OrdinalIgnoreCase);
+
+        object payload = isGpt5
+            ? new
+            {
+                model = provider.ModelId,
+                messages,
+                max_completion_tokens = 1200,
+                response_format = new { type = "json_object" }
+            }
+            : new
+            {
+                model = provider.ModelId,
+                messages,
+                max_tokens = 1200,
+                response_format = new { type = "json_object" }
+            };
+
+        using var req = new HttpRequestMessage(HttpMethod.Post, provider.EndpointUrl)
+        {
+            Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json")
+        };
+        req.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", provider.ApiKey);
+
+        using var resp = await _http.SendAsync(req, ct).ConfigureAwait(false);
+        string body = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+
+        if (resp.StatusCode == HttpStatusCode.Unauthorized || resp.StatusCode == HttpStatusCode.Forbidden)
+            throw new InvalidOperationException($"{provider.DisplayName} API anahtarı geçersiz veya yetkisiz. Ayarlar'dan kontrol et.");
+        if (resp.StatusCode == HttpStatusCode.PaymentRequired)
+            throw new InvalidOperationException($"{provider.DisplayName} hesabında yeterli bakiye yok (402).");
+        if (resp.StatusCode == HttpStatusCode.TooManyRequests)
+            throw new InvalidOperationException($"{provider.DisplayName} hız/kota sınırına ulaşıldı (429). Kısa süre sonra tekrar dene.");
+        if (!resp.IsSuccessStatusCode)
+            throw new InvalidOperationException($"{provider.DisplayName} API hatası ({(int)resp.StatusCode}): {ExtractErrorMessage(body)}");
+
+        var parsed = ParseOpenAiCompatibleResponse(body);
+        parsed.UsedModelId = $"{provider.DisplayName}:{provider.ModelId}";
+        return parsed;
+    }
+
+    public static AiAssistantResponse ParseOpenAiCompatibleResponse(string rawApiBody)
+    {
+        using var doc = JsonDocument.Parse(rawApiBody);
+        string? content = null;
+        if (doc.RootElement.TryGetProperty("choices", out var choices) && choices.GetArrayLength() > 0)
+        {
+            var first = choices[0];
+            if (first.TryGetProperty("message", out var msg) &&
+                msg.TryGetProperty("content", out var c))
+            {
+                content = c.GetString();
+            }
+        }
+
+        if (string.IsNullOrWhiteSpace(content))
+            return new AiAssistantResponse { Reply = "Yanıt alınamadı, lütfen tekrar dene." };
+
+        string cleaned = StripMarkdownCodeFence(content);
+        var parsed = JsonSerializer.Deserialize<AiAssistantResponse>(cleaned, JsonOpts);
+        if (parsed == null)
+            return new AiAssistantResponse { Reply = cleaned };
+
+        parsed.Actions ??= [];
+        return parsed;
+    }
+
+    private static string StripMarkdownCodeFence(string text)
+    {
+        string cleaned = text.Trim();
+        if (cleaned.StartsWith("```", StringComparison.Ordinal))
+        {
+            int firstNl = cleaned.IndexOf('\n');
+            if (firstNl > 0) cleaned = cleaned[(firstNl + 1)..];
+            int lastFence = cleaned.LastIndexOf("```", StringComparison.Ordinal);
+            if (lastFence >= 0) cleaned = cleaned[..lastFence];
+            cleaned = cleaned.Trim();
+        }
+        return cleaned;
+    }
+
+    private async Task<AiAssistantResponse> SendGeminiAsync(
+        string userMessage,
+        IReadOnlyList<AiChatTurn> recentTurns,
+        AppData data,
+        PomodoroService pomodoro,
+        string geminiApiKey,
+        DateOnly today,
+        CancellationToken ct)
+    {
         string primaryModel = MailAnalyzerService.ResolveModelId(data.MailSettings?.GeminiModel);
         string systemPrompt = BuildScopedSystemInstruction(today, data, pomodoro);
 
@@ -447,6 +684,474 @@ public class AiAssistantService
 
         parsed.Actions ??= [];
         return parsed;
+    }
+
+    /// <summary>
+    /// Move 1: Zero-token, 0 ms offline Turkish Fast-Path command engine.
+    /// Handles routine scheduling, Pomodoro, habits, addictions, and calendar/ELO queries deterministically
+    /// without spending cloud API quota. Returns null for open-ended/complex prompts so Cloud AI handles them.
+    /// </summary>
+    public static AiAssistantResponse? TryHandleLocally(
+        string userMessage,
+        AppData data,
+        PomodoroService pomodoro,
+        DateOnly today)
+    {
+        if (string.IsNullOrWhiteSpace(userMessage)) return null;
+        string raw = userMessage.Trim();
+        string lower = raw.ToLower(TrCulture);
+
+        // Guard: multi-sentence analytical/planning requests should go to Cloud LLM
+        if (raw.Length > 150 ||
+            System.Text.RegularExpressions.Regex.IsMatch(lower, @"\b(nasıl|neden|niye|öner|tavsiye|planla|yoğun|sıkışık|hangi gün.*çalış|karşılaştır|açıkla)\b"))
+        {
+            return null;
+        }
+
+        // 1. POMODORO START ("45 dk EE 201 pomodoro başlat", "25 dk odak başlat", "pomodoro başlat")
+        if (System.Text.RegularExpressions.Regex.IsMatch(lower, @"\b(pomodoro|odak)\b") &&
+            (System.Text.RegularExpressions.Regex.IsMatch(lower, @"\b(başlat|baslat|aç|ac|kur|çalış|calis)\b") ||
+             System.Text.RegularExpressions.Regex.IsMatch(lower, @"\d+\s*(dk|dakika)")))
+        {
+            var minMatch = System.Text.RegularExpressions.Regex.Match(lower, @"\b(\d{1,3})\s*(?:dk|dakika|min)\b");
+            int mins = minMatch.Success && int.TryParse(minMatch.Groups[1].Value, out int parsedMin)
+                ? Math.Clamp(parsedMin, 5, 120)
+                : pomodoro.FocusMinutes;
+
+            string label = raw;
+            label = System.Text.RegularExpressions.Regex.Replace(label, @"\b\d{1,3}\s*(?:dk|dakika|min)\b", " ", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            label = System.Text.RegularExpressions.Regex.Replace(label, @"\b(pomodoro|odak|zamanlayıcı|zamanlayici|başlat|baslat|aç|ac|kur|çalış|calis|için|icin|lütfen|lutfen|bana|bir)\b", " ", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            label = System.Text.RegularExpressions.Regex.Replace(label, @"[\s,.;:!?-]+", " ").Trim();
+            if (string.IsNullOrWhiteSpace(label)) label = $"{mins}/15";
+            else label = NormalizeCourseCodes(label);
+
+            return new AiAssistantResponse
+            {
+                Reply = $"{mins} dakikalık {label} Pomodoro oturumunu başlattım.",
+                Actions = [new AiAssistantAction { Type = "start_pomodoro", PomodoroMinutes = mins, PomodoroLabel = label }],
+                HandledLocally = true,
+                UsedModelId = "Yerel Motor · 0 token"
+            };
+        }
+
+        // 2. READ-ONLY QUERIES ("bu hafta hangi sınavlarım var?", "yaklaşan sınavlar", "bugün ne var?", "yarın ne var?", "elo durumum")
+        bool isQuery = raw.Contains('?') ||
+                       System.Text.RegularExpressions.Regex.IsMatch(lower, @"\b(hangi|neler|ne var|kaç|kac|durumum|özet|ozet|listele|göster|goster)\b");
+        if (isQuery)
+        {
+            if (System.Text.RegularExpressions.Regex.IsMatch(lower, @"\b(sınav|sinav|final|vize|quiz|midterm)"))
+            {
+                int days = lower.Contains("bu hafta") || lower.Contains("hafta") ? 7 : 30;
+                DateOnly end = today.AddDays(days);
+                var exams = data.Tasks
+                    .Where(t => DateOnly.TryParseExact(t.DateKey, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d)
+                                && d >= today && d <= end
+                                && (t.Category.Equals("Sınav", StringComparison.OrdinalIgnoreCase)
+                                    || t.Title.Contains("final", StringComparison.OrdinalIgnoreCase)
+                                    || t.Title.Contains("vize", StringComparison.OrdinalIgnoreCase)
+                                    || t.Title.Contains("quiz", StringComparison.OrdinalIgnoreCase)
+                                    || t.Title.Contains("sınav", StringComparison.OrdinalIgnoreCase)
+                                    || t.Title.Contains("midterm", StringComparison.OrdinalIgnoreCase)))
+                    .OrderBy(t => t.DateKey, StringComparer.Ordinal)
+                    .ToList();
+
+                string period = days == 7 ? "Önümüzdeki 7 günde" : "Önümüzdeki 30 günde";
+                string reply = exams.Count == 0
+                    ? $"{period} kayıtlı sınav görünmüyor."
+                    : $"{period} {exams.Count} sınavın var:\n" + string.Join("\n", exams.Select(e =>
+                    {
+                        var d = DateOnly.ParseExact(e.DateKey, "yyyy-MM-dd", CultureInfo.InvariantCulture);
+                        string timePart = string.IsNullOrWhiteSpace(e.StartTime) ? "" : $" ({e.StartTime})";
+                        return $"• {d.ToString("d MMM ddd", TrCulture)}: {e.Title}{timePart}";
+                    }));
+
+                return new AiAssistantResponse { Reply = reply, Actions = [], HandledLocally = true, UsedModelId = "Yerel Motor · 0 token" };
+            }
+
+            if (System.Text.RegularExpressions.Regex.IsMatch(lower, @"\b(elo|seviye|level|puan|faceit)\b"))
+            {
+                var info = EloService.GetCurrentLevelInfo(data, today);
+                return new AiAssistantResponse
+                {
+                    Reply = $"Şu an {info.Elo:N0} ELO (FACEIT Level {info.Level}) seviyesindesin. Zirve: {data.PeakElo:N0} ELO.",
+                    Actions = [],
+                    HandledLocally = true,
+                    UsedModelId = "Yerel Motor · 0 token"
+                };
+            }
+
+            if (System.Text.RegularExpressions.Regex.IsMatch(lower, @"\b(bugün|bugun|yarın|yarin)\b") &&
+                System.Text.RegularExpressions.Regex.IsMatch(lower, @"\b(ne var|neler|program|görev|gorev|plan)\b"))
+            {
+                DateOnly qDate = lower.Contains("yarın") || lower.Contains("yarin") ? today.AddDays(1) : today;
+                string key = RpgEngine.ToDateKey(qDate);
+                var items = data.Tasks.Where(t => t.DateKey == key).ToList();
+                string label = qDate == today ? "Bugün" : "Yarın";
+                string reply = items.Count == 0
+                    ? $"{label} ({qDate.ToString("d MMM", TrCulture)}) için kayıtlı görev/etkinlik yok."
+                    : $"{label} ({qDate.ToString("d MMM", TrCulture)}) kayıtları:\n" + string.Join("\n", items.Select(t =>
+                        $"• [{t.Category}] {t.Title}{(t.IsCompleted ? " ✓" : "")}"));
+                return new AiAssistantResponse { Reply = reply, Actions = [], HandledLocally = true, UsedModelId = "Yerel Motor · 0 token" };
+            }
+
+            // Other open-ended questions -> Cloud AI
+            return null;
+        }
+
+        // 3. ADDICTION / SELF-CONTROL ("bugün öz kontrol temiz", "sigara temiz", "sigara +1")
+        if (data.AddictionItems != null && data.AddictionItems.Count > 0)
+        {
+            bool isCleanCmd = System.Text.RegularExpressions.Regex.IsMatch(lower, @"\b(temiz|temizdi|bozmadım|bozmadim|içmedim|icmedim)\b");
+            if (isCleanCmd && (lower.Contains("öz kontrol") || lower.Contains("oz kontrol") || lower.Contains("limit") || lower.Contains("hepsi")))
+            {
+                var targets = data.AddictionItems.Where(a => a.TrackerType == AddictionTrackerType.CleanStreak).ToList();
+                if (targets.Count == 0) targets = data.AddictionItems.Take(1).ToList();
+                DateOnly targetDate = TryExtractTurkishDateFromText(raw, today, out var d, out _) ? d : today;
+                return new AiAssistantResponse
+                {
+                    Reply = $"{targetDate.ToString("d MMM", TrCulture)} için öz kontrol kayıtlarını temiz olarak işaretledim.",
+                    Actions = targets.Select(a => new AiAssistantAction
+                    {
+                        Type = "log_addiction",
+                        AddictionName = a.Name,
+                        AddictionClean = true,
+                        Date = RpgEngine.ToDateKey(targetDate)
+                    }).ToList(),
+                    HandledLocally = true,
+                    UsedModelId = "Yerel Motor · 0 token"
+                };
+            }
+
+            var matchedAddiction = data.AddictionItems.FirstOrDefault(a =>
+                !string.IsNullOrWhiteSpace(a.Name) &&
+                lower.Contains(a.Name.ToLower(TrCulture), StringComparison.Ordinal));
+            if (matchedAddiction != null)
+            {
+                DateOnly targetDate = TryExtractTurkishDateFromText(raw, today, out var d, out _) ? d : today;
+                if (isCleanCmd)
+                {
+                    return new AiAssistantResponse
+                    {
+                        Reply = $"{matchedAddiction.Name} kaydını temiz olarak işaretledim.",
+                        Actions = [new AiAssistantAction { Type = "log_addiction", AddictionName = matchedAddiction.Name, AddictionClean = true, Date = RpgEngine.ToDateKey(targetDate) }],
+                        HandledLocally = true,
+                        UsedModelId = "Yerel Motor · 0 token"
+                    };
+                }
+                var deltaMatch = System.Text.RegularExpressions.Regex.Match(lower, @"([+-]?\d+)");
+                if (deltaMatch.Success && int.TryParse(deltaMatch.Groups[1].Value, out int deltaVal) && deltaVal != 0)
+                {
+                    return new AiAssistantResponse
+                    {
+                        Reply = $"{matchedAddiction.Name} için {(deltaVal > 0 ? "+" : "")}{deltaVal} {matchedAddiction.UnitName} işledim.",
+                        Actions = [new AiAssistantAction { Type = "log_addiction", AddictionName = matchedAddiction.Name, AddictionDelta = deltaVal, Date = RpgEngine.ToDateKey(targetDate) }],
+                        HandledLocally = true,
+                        UsedModelId = "Yerel Motor · 0 token"
+                    };
+                }
+            }
+        }
+
+        // 4. ADD NEW HABIT ("alışkanlık ekle: 20 dk ingilizce")
+        var addHabitMatch = System.Text.RegularExpressions.Regex.Match(
+            raw,
+            @"^(?:yeni\s+)?alışkanlık\s+(?:ekle|oluştur|olustur)\s*[:\-]?\s*(.+)$|^aliskanlik\s+(?:ekle|olustur)\s*[:\-]?\s*(.+)$",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        if (addHabitMatch.Success)
+        {
+            string hTitle = (addHabitMatch.Groups[1].Success ? addHabitMatch.Groups[1].Value : addHabitMatch.Groups[2].Value).Trim();
+            if (!string.IsNullOrWhiteSpace(hTitle))
+            {
+                return new AiAssistantResponse
+                {
+                    Reply = $"\"{hTitle}\" günlük alışkanlık olarak eklendi.",
+                    Actions = [new AiAssistantAction { Type = "add_habit", Title = hTitle, Points = 30, TargetCount = 1 }],
+                    HandledLocally = true,
+                    UsedModelId = "Yerel Motor · 0 token"
+                };
+            }
+        }
+
+        // 5. COMPLETE EXISTING HABIT OR TASK ("2L su yaptım", "diş fırçala tamam", "ee201 ödev bitti")
+        bool isCompleteVerb = System.Text.RegularExpressions.Regex.IsMatch(lower, @"\b(yaptım|yaptim|tamam|tamamladım|tamamladim|bitti|bitirdim|içtim|ictim|işaretle|isaretle|hallettim)\b");
+        if (isCompleteVerb)
+        {
+            var matchedHabit = data.Habits.FirstOrDefault(h =>
+                !string.IsNullOrWhiteSpace(h.Title) &&
+                lower.Contains(h.Title.ToLower(TrCulture), StringComparison.Ordinal));
+            if (matchedHabit != null)
+            {
+                return new AiAssistantResponse
+                {
+                    Reply = $"\"{matchedHabit.Title}\" alışkanlığını işaretledim.",
+                    Actions = [new AiAssistantAction { Type = "complete_habit", Title = matchedHabit.Title }],
+                    HandledLocally = true,
+                    UsedModelId = "Yerel Motor · 0 token"
+                };
+            }
+
+            var matchedTask = data.Tasks
+                .Where(t => !t.IsCompleted && t.Kind != EntryKind.Reminder && !string.IsNullOrWhiteSpace(t.Title))
+                .OrderBy(t => t.DateKey, StringComparer.Ordinal)
+                .FirstOrDefault(t => lower.Contains(t.Title.ToLower(TrCulture), StringComparison.Ordinal));
+            if (matchedTask != null)
+            {
+                return new AiAssistantResponse
+                {
+                    Reply = $"\"{matchedTask.Title}\" görevini tamamladım.",
+                    Actions = [new AiAssistantAction { Type = "complete_task", Title = matchedTask.Title }],
+                    HandledLocally = true,
+                    UsedModelId = "Yerel Motor · 0 token"
+                };
+            }
+        }
+
+        // 6. SCHEDULED TASK / EXAM / LAB / HW / EVENT ADD ("9 ocak hist 101 final", "4 ocak libe 140 finaLİ", "11 Ocak 14:00 D230'da CMPE finali var")
+        if (TryExtractLocalScheduleDate(raw, today, out DateOnly schedDate, out string dateRemovedText))
+        {
+            // Extract optional time (e.g. "14:00-16:00" or "14:00")
+            string? startTime = null;
+            string? endTime = null;
+            var timeMatch = System.Text.RegularExpressions.Regex.Match(
+                dateRemovedText,
+                @"(?:saat\s+)?(\d{1,2}[:.]\d{2})(?:\s*[-–]\s*(\d{1,2}[:.]\d{2}))?",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            if (timeMatch.Success)
+            {
+                startTime = NormalizeClock(timeMatch.Groups[1].Value);
+                if (timeMatch.Groups[2].Success)
+                    endTime = NormalizeClock(timeMatch.Groups[2].Value);
+                dateRemovedText = dateRemovedText.Remove(timeMatch.Index, timeMatch.Length);
+            }
+
+            // Extract optional room/location (e.g. "D230'da", "A116", "Amfi", "Online")
+            string? location = null;
+            var locMatch = System.Text.RegularExpressions.Regex.Match(
+                dateRemovedText,
+                @"\b([A-Za-z]\s?\d{3}|[A-Za-z]\d{2,3}|amfi\s*\d*|online|zoom)(?:'?(?:da|de|ta|te))?\b",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            if (locMatch.Success)
+            {
+                location = locMatch.Groups[1].Value.Trim().ToUpperInvariant();
+                if (location == "AMFI") location = "Amfi";
+                else if (location == "ONLINE") location = "Online";
+                dateRemovedText = dateRemovedText.Remove(locMatch.Index, locMatch.Length);
+            }
+
+            // Strip filler words
+            string cleanedTitle = System.Text.RegularExpressions.Regex.Replace(
+                dateRemovedText,
+                @"\b(tarihinde|tarihine|günü|gunu|saat|var|ekle|ekler misin|koy|kaydet|not al|olacak|yapılacak|yapilacak|gireceğim|girecegim)\b",
+                " ",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            cleanedTitle = System.Text.RegularExpressions.Regex.Replace(cleanedTitle, @"^[\s'’.,:\-–]+|[\s'’.,:\-–]+$", "");
+            cleanedTitle = System.Text.RegularExpressions.Regex.Replace(cleanedTitle, @"\s{2,}", " ").Trim();
+
+            if (cleanedTitle.Length >= 2)
+            {
+                string lowTitle = cleanedTitle.ToLower(TrCulture);
+                string category;
+                string kind;
+                int points;
+
+                if (System.Text.RegularExpressions.Regex.IsMatch(lowTitle, @"\b(final\w*|vize\w*|midterm\w*|sınav\w*|sinav\w*|quiz\w*|exam\w*)\b"))
+                {
+                    category = "Sınav";
+                    kind = "reminder";
+                    points = 60;
+                }
+                else if (System.Text.RegularExpressions.Regex.IsMatch(lowTitle, @"\b(lab\w*|prelab\w*|deney\w*)\b"))
+                {
+                    category = "Lab";
+                    kind = "task";
+                    points = 40;
+                }
+                else if (System.Text.RegularExpressions.Regex.IsMatch(lowTitle, @"\b(ödev\w*|odev\w*|hw\w*|homework|teslim\w*)\b"))
+                {
+                    category = "Ödev";
+                    kind = "task";
+                    points = 50;
+                }
+                else if (System.Text.RegularExpressions.Regex.IsMatch(lowTitle, @"\b(proje\w*|project|sunum\w*)\b"))
+                {
+                    category = "Proje";
+                    kind = "task";
+                    points = 50;
+                }
+                else if (System.Text.RegularExpressions.Regex.IsMatch(lowTitle, @"\b(etkinlik|seminer|kulüp|kulup|konferans|bonus|event)\b"))
+                {
+                    category = "Event";
+                    kind = "bonus";
+                    points = RpgEngine.BonusEventPoints;
+                }
+                else
+                {
+                    category = "Genel";
+                    kind = "task";
+                    points = 50;
+                }
+
+                string prettyTitle = FormatLocalTaskTitle(cleanedTitle);
+
+                return new AiAssistantResponse
+                {
+                    Reply = $"{schedDate.ToString("d MMMM yyyy", TrCulture)} tarihine \"{prettyTitle}\" ({category}) olarak ekledim.",
+                    Actions =
+                    [
+                        new AiAssistantAction
+                        {
+                            Type = "add_task",
+                            Title = prettyTitle,
+                            Date = RpgEngine.ToDateKey(schedDate),
+                            StartTime = startTime,
+                            EndTime = endTime,
+                            Location = location,
+                            Category = category,
+                            Kind = kind,
+                            Points = points,
+                            TargetCount = 1
+                        }
+                    ],
+                    HandledLocally = true,
+                    UsedModelId = "Yerel Motor · 0 token"
+                };
+            }
+        }
+
+        return null;
+    }
+
+    private static bool TryExtractLocalScheduleDate(string raw, DateOnly today, out DateOnly date, out string remaining)
+    {
+        date = today;
+        remaining = raw;
+        string lower = raw.ToLower(TrCulture);
+
+        // 1. "9 ocak", "4 ocak", "11 ocak'ta", "15 şubat 2027"
+        foreach (var (token, month) in TurkishMonths)
+        {
+            var m = System.Text.RegularExpressions.Regex.Match(
+                lower,
+                $@"(?<!\d)(\d{{1,2}})\s+{System.Text.RegularExpressions.Regex.Escape(token)}(?:'?[a-zçğıöşü]*)?(?:\s+(20\d{{2}}))?(?![a-zçğıöşü])");
+            if (m.Success && int.TryParse(m.Groups[1].Value, out int day) && day >= 1 && day <= 31)
+            {
+                int year = m.Groups[2].Success && int.TryParse(m.Groups[2].Value, out int ey) ? ey : today.Year;
+                if (!m.Groups[2].Success)
+                {
+                    int clamped = Math.Min(day, DateTime.DaysInMonth(year, month));
+                    if (new DateOnly(year, month, clamped) < today) year++;
+                }
+                if (day <= DateTime.DaysInMonth(year, month))
+                {
+                    date = new DateOnly(year, month, day);
+                    remaining = raw.Remove(m.Index, m.Length);
+                    return true;
+                }
+            }
+        }
+
+        // 2. Numeric dd.MM(.yyyy) or dd/MM(/yyyy)
+        var numMatch = System.Text.RegularExpressions.Regex.Match(lower, @"(?<!\d)(\d{1,2})[./](\d{1,2})(?:[./](20\d{2}))?(?!\d)");
+        if (numMatch.Success &&
+            int.TryParse(numMatch.Groups[1].Value, out int nDay) &&
+            int.TryParse(numMatch.Groups[2].Value, out int nMonth) &&
+            nMonth >= 1 && nMonth <= 12 && nDay >= 1 && nDay <= 31)
+        {
+            int year = numMatch.Groups[3].Success && int.TryParse(numMatch.Groups[3].Value, out int ey) ? ey : today.Year;
+            if (!numMatch.Groups[3].Success)
+            {
+                int clamped = Math.Min(nDay, DateTime.DaysInMonth(year, nMonth));
+                if (new DateOnly(year, nMonth, clamped) < today) year++;
+            }
+            if (nDay <= DateTime.DaysInMonth(year, nMonth))
+            {
+                date = new DateOnly(year, nMonth, nDay);
+                remaining = raw.Remove(numMatch.Index, numMatch.Length);
+                return true;
+            }
+        }
+
+        // 3. Relative Turkish dates: öbür gün, yarın, bugün
+        var relMatch = System.Text.RegularExpressions.Regex.Match(lower, @"\b(öbür\s+gün|obur\s+gun|yarın|yarin|bugün|bugun)(?:'?(?:a|e|da|de|ta|te))?\b");
+        if (relMatch.Success)
+        {
+            string tok = relMatch.Groups[1].Value;
+            date = tok.StartsWith("öb") || tok.StartsWith("ob") ? today.AddDays(2)
+                 : tok.StartsWith("yar") ? today.AddDays(1)
+                 : today;
+            remaining = raw.Remove(relMatch.Index, relMatch.Length);
+            return true;
+        }
+
+        // 4. Turkish weekdays ("pazartesi", "bu cuma", "salı günü")
+        (string Word, DayOfWeek Dow)[] days =
+        [
+            ("pazartesi", DayOfWeek.Monday),
+            ("salı", DayOfWeek.Tuesday), ("sali", DayOfWeek.Tuesday),
+            ("çarşamba", DayOfWeek.Wednesday), ("carsamba", DayOfWeek.Wednesday),
+            ("perşembe", DayOfWeek.Thursday), ("persembe", DayOfWeek.Thursday),
+            ("cuma", DayOfWeek.Friday),
+            ("cumartesi", DayOfWeek.Saturday),
+            ("pazar", DayOfWeek.Sunday)
+        ];
+        foreach (var (word, dow) in days)
+        {
+            var dm = System.Text.RegularExpressions.Regex.Match(lower, $@"\b(?:bu\s+|gelecek\s+)?{word}(?:'?(?:ye|ya|da|de|ta|te|si|sı))?\b");
+            if (dm.Success)
+            {
+                int diff = ((int)dow - (int)today.DayOfWeek + 7) % 7;
+                if (diff == 0) diff = 7;
+                date = today.AddDays(diff);
+                remaining = raw.Remove(dm.Index, dm.Length);
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static string NormalizeClock(string raw)
+    {
+        string s = raw.Replace('.', ':');
+        var parts = s.Split(':');
+        if (parts.Length == 2 && int.TryParse(parts[0], out int h) && int.TryParse(parts[1], out int m) && h >= 0 && h <= 23 && m >= 0 && m <= 59)
+            return $"{h:00}:{m:00}";
+        return raw;
+    }
+
+    private static string NormalizeCourseCodes(string text)
+    {
+        // Uppercase course codes like "ee 201", "hist 101", "libe 140", "cmpe113", "math 203", "phys 102"
+        return System.Text.RegularExpressions.Regex.Replace(
+            text,
+            @"\b([a-zA-Z]{2,5})\s?(\d{3})\b",
+            m => $"{m.Groups[1].Value.ToUpperInvariant()} {m.Groups[2].Value}");
+    }
+
+    private static string FormatLocalTaskTitle(string cleaned)
+    {
+        string s = NormalizeCourseCodes(cleaned);
+
+        // Fix common exam casing typos like "finaLİ" -> "Finali", "final" -> "Finali", "vize" -> "Vizesi"
+        s = System.Text.RegularExpressions.Regex.Replace(s, @"\bfinal[iıİI]?\b", "Finali", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        s = System.Text.RegularExpressions.Regex.Replace(s, @"\bvize(?:si)?\b", "Vizesi", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        s = System.Text.RegularExpressions.Regex.Replace(s, @"\bquiz\b", "Quiz", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        s = System.Text.RegularExpressions.Regex.Replace(s, @"\bmidterm\b", "Midterm", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        s = System.Text.RegularExpressions.Regex.Replace(s, @"\blab\b", "Lab", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        s = System.Text.RegularExpressions.Regex.Replace(s, @"\bödev\b|\bodev\b", "Ödev", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        s = System.Text.RegularExpressions.Regex.Replace(s, @"\bproje\b", "Proje", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+        // Uppercase standalone known department acronyms (CMPE, EE, PHYS, MATH, HIST, LIBE, ENG, TUR)
+        s = System.Text.RegularExpressions.Regex.Replace(
+            s,
+            @"\b(cmpe|ee|phys|math|mat|hist|libe|eng|tur|cs|me|ie|ce)\b",
+            m => m.Value.ToUpperInvariant(),
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+        if (s.Length > 0 && char.IsLower(s[0]))
+            s = char.ToUpper(s[0], TrCulture) + s[1..];
+
+        return SanitizeActionTitle(s);
     }
 
     /// <summary>

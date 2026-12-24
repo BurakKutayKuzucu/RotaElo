@@ -292,6 +292,10 @@ public class MailAutomationSettings
     public string GmailAddress { get; set; } = string.Empty;
     public string ImapLabel { get; set; } = "Okul";
     public string GeminiModel { get; set; } = "gemini-3.5-flash-lite";
+    public string AiProvider { get; set; } = "gemini"; // gemini | openai | groq | deepseek | custom
+    public string AiCustomBaseUrl { get; set; } = string.Empty;
+    public string AiCustomModel { get; set; } = string.Empty;
+    public bool EnableLocalFastPath { get; set; } = true;
     public string PowerAutomateFeedPath { get; set; } = string.Empty;
     public string NotifyToEmail { get; set; } = string.Empty;
     public string DailySummaryTime { get; set; } = "08:30";

@@ -16,7 +16,8 @@ public record SecretBundle(
     DateTime? GoogleTokenExpiresAtUtc = null,
     string SupabaseUrl = "",
     string SupabaseAnonKey = "",
-    string SupabaseAccessToken = "");
+    string SupabaseAccessToken = "",
+    string AiProviderApiKey = "");
 
 public record SecretLoadResult(SecretBundle Secrets, bool CorruptedOrUnreadable, string? ErrorMessage);
 

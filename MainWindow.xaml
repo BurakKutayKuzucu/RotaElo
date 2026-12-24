@@ -2357,6 +2357,55 @@
                                                      BorderBrush="{DynamicResource BorderBrushMain}"
                                                      BorderThickness="1" Padding="9,6" Margin="0,0,0,10" />
 
+                                        <!-- Hybrid AI Assistant Engine (Move 1 Local Fast-Path + Move 2 Optional OpenAI-Compatible Provider) -->
+                                        <Border Background="{DynamicResource SubtleSurfaceBrush}"
+                                                BorderBrush="{DynamicResource BorderBrushSoft}"
+                                                BorderThickness="1" CornerRadius="10" Padding="10,9" Margin="0,0,0,10">
+                                            <StackPanel>
+                                                <TextBlock Text="AI Asistan Motoru (Hibrit · 0 Token Yerel + Opsiyonel Bulut)"
+                                                           FontSize="11.5" FontWeight="SemiBold"
+                                                           Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,6" />
+                                                <CheckBox x:Name="EnableLocalFastPathCheckBox"
+                                                          Content="Yerel Türkçe Hızlı Motor (sınav, ödev, Pomodoro, öz kontrol → 0 token, 0 ms)"
+                                                          Foreground="{DynamicResource TextPrimaryBrush}" FontSize="11.2"
+                                                          IsChecked="True" Margin="0,0,0,8" />
+
+                                                <TextBlock Text="Serbest/Karmaşık Sorular İçin Bulut Sağlayıcı (Opsiyonel)" FontSize="10.8"
+                                                           Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" />
+                                                <ComboBox x:Name="AiProviderComboBox"
+                                                          FontSize="11.5" Padding="8,5" Margin="0,0,0,6"
+                                                          SelectionChanged="AiProviderComboBox_SelectionChanged">
+                                                    <ComboBoxItem Tag="gemini" Content="Google Gemini (Varsayılan — yukarıdaki Gemini anahtarı)" />
+                                                    <ComboBoxItem Tag="openai" Content="OpenAI (gpt-5-nano · ~$0.05 / 1.000 mesaj)" />
+                                                    <ComboBoxItem Tag="groq" Content="Groq (Ücretsiz · gpt-oss-20b, ultra hızlı)" />
+                                                    <ComboBoxItem Tag="deepseek" Content="DeepSeek (deepseek-chat · ~$0.16 / 1.000 mesaj)" />
+                                                    <ComboBoxItem Tag="custom" Content="Özel OpenAI-Uyumlu Endpoint (OpenRouter vb.)" />
+                                                </ComboBox>
+
+                                                <StackPanel x:Name="AiProviderExtraPanel" Visibility="Collapsed" Margin="0,2,0,0">
+                                                    <TextBlock x:Name="AiProviderKeyLabelText" Text="Sağlayıcı API Key (DPAPI şifreli)" FontSize="10.8"
+                                                               Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" />
+                                                    <PasswordBox x:Name="AiProviderApiKeyBox"
+                                                                 Background="{DynamicResource InputBgBrush}"
+                                                                 Foreground="{DynamicResource TextPrimaryBrush}"
+                                                                 BorderBrush="{DynamicResource BorderBrushMain}"
+                                                                 BorderThickness="1" Padding="9,6" Margin="0,0,0,7" />
+
+                                                    <TextBlock Text="Model Adı (boş bırakılırsa varsayılan kullanılır)" FontSize="10.8"
+                                                               Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" />
+                                                    <TextBox x:Name="AiCustomModelBox" Style="{StaticResource CleanTextBoxStyle}"
+                                                             FontSize="11.2" Margin="0,0,0,7" />
+
+                                                    <StackPanel x:Name="AiCustomBaseUrlPanel" Visibility="Collapsed">
+                                                        <TextBlock Text="Base URL (ör. https://openrouter.ai/api/v1)" FontSize="10.8"
+                                                                   Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,4" />
+                                                        <TextBox x:Name="AiCustomBaseUrlBox" Style="{StaticResource CleanTextBoxStyle}"
+                                                                 FontSize="11.2" />
+                                                    </StackPanel>
+                                                </StackPanel>
+                                            </StackPanel>
+                                        </Border>
+
                                         <Grid Margin="0,0,0,10">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="*" />

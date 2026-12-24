@@ -30,21 +30,28 @@ public partial class MainWindow
 
     private void RenderAiAssistantView()
     {
-        string modelId = MailAnalyzerService.ResolveModelId(_data.MailSettings?.GeminiModel);
-        if (AiModelBadgeText != null)
-            AiModelBadgeText.Text = $"{modelId} · Kısıtlı Mod";
+        var secrets = _secretStore.Load();
+        var provider = AiAssistantService.ResolveProvider(_data.MailSettings, secrets);
+        bool localOn = _data.MailSettings?.EnableLocalFastPath ?? true;
 
-        bool hasKey = !string.IsNullOrWhiteSpace(_secretStore.Load().GeminiApiKey);
+        if (AiModelBadgeText != null)
+        {
+            AiModelBadgeText.Text = localOn
+                ? $"⚡ Yerel Motor (0 token) + {provider.DisplayName} ({provider.ModelId})"
+                : $"{provider.DisplayName} ({provider.ModelId}) · Kısıtlı Mod";
+        }
+
+        bool hasKey = !string.IsNullOrWhiteSpace(provider.ApiKey);
         if (AiKeyWarningBanner != null)
-            AiKeyWarningBanner.Visibility = hasKey ? Visibility.Collapsed : Visibility.Visible;
+            AiKeyWarningBanner.Visibility = (!hasKey && !localOn) ? Visibility.Visible : Visibility.Collapsed;
 
         if (!_aiInitialized)
         {
             _aiInitialized = true;
-            AppendAssistantMessage(
-                "Merhaba! Ben RotaElo'nun kısıtlı planlama asistanıyım. Takvimine sınav/ödev/etkinlik ekleyebilir, alışkanlık/limit işleyebilir, Pomodoro başlatabilir veya yakın programını özetleyebilirim.\nÖrn: \"11 Ocak'ta CMPE finali var\"",
-                executedActions: null,
-                animate: false);
+            string intro = localOn
+                ? "Merhaba! Hibrit RotaElo Asistanı hazırım. Rutin sınav/ödev/Pomodoro/öz kontrol komutları ⚡ Yerel Motor ile 0 ms'de (0 token) işlenir; serbest/karmaşık sorular bulut AI'ya gider.\nÖrn: \"9 ocak hist 101 final\" · \"45 dk EE 201 Pomodoro başlat\""
+                : "Merhaba! Ben RotaElo'nun kısıtlı planlama asistanıyım. Takvimine sınav/ödev/etkinlik ekleyebilir, alışkanlık/limit işleyebilir, Pomodoro başlatabilir veya yakın programını özetleyebilirim.";
+            AppendAssistantMessage(intro, executedActions: null, animate: false);
         }
     }
 
@@ -91,29 +98,25 @@ public partial class MainWindow
         string prompt = (AiChatInputBox.Text ?? string.Empty).Trim();
         if (string.IsNullOrWhiteSpace(prompt)) return;
 
-        // Gentle 1.5s debounce to protect Gemini Free-Tier RPM quota
-        if ((DateTime.UtcNow - _aiLastRequestUtc).TotalMilliseconds < 1500)
-        {
-            AiStatusHintText.Text = "Ücretsiz API kotasını korumak için 1 saniye bekle...";
-            return;
-        }
+        var secrets = _secretStore.Load();
+        bool localOn = _data.MailSettings?.EnableLocalFastPath ?? true;
+        bool willHandleLocally = localOn && AiAssistantService.TryHandleLocally(prompt, _data, _pomodoro, _today) != null;
 
-        string apiKey = _secretStore.Load().GeminiApiKey ?? string.Empty;
-        if (string.IsNullOrWhiteSpace(apiKey))
+        // Only enforce cloud API RPM debounce when a cloud call is actually needed (local commands run at 0 ms!)
+        if (!willHandleLocally && (DateTime.UtcNow - _aiLastRequestUtc).TotalMilliseconds < 1500)
         {
-            AiKeyWarningBanner.Visibility = Visibility.Visible;
-            AiStatusHintText.Text = "Önce Ayarlar → Mail & AI Otomasyon kısmından Gemini API anahtarını gir.";
+            AiStatusHintText.Text = "Bulut API kotasını korumak için 1 saniye bekle...";
             return;
         }
 
         _aiBusy = true;
-        _aiLastRequestUtc = DateTime.UtcNow;
+        if (!willHandleLocally) _aiLastRequestUtc = DateTime.UtcNow;
         AiChatInputBox.Text = string.Empty;
         AiSendButton.IsEnabled = false;
-        AiStatusHintText.Text = "Gemini düşünüyor...";
+        AiStatusHintText.Text = willHandleLocally ? "⚡ Yerel motor işliyor..." : "Bulut AI düşünüyor...";
 
         AppendUserMessage(prompt);
-        Border thinkingBubble = AppendThinkingBubble();
+        Border? thinkingBubble = willHandleLocally ? null : AppendThinkingBubble();
 
         try
         {
@@ -122,10 +125,11 @@ public partial class MainWindow
                 _aiChatHistory,
                 _data,
                 _pomodoro,
-                apiKey,
+                secrets,
                 _today);
 
-            AiMessagesPanel.Children.Remove(thinkingBubble);
+            if (thinkingBubble != null)
+                AiMessagesPanel.Children.Remove(thinkingBubble);
 
             var executed = new List<ExecutedAiAction>();
             bool dataMutated = false;
@@ -177,14 +181,17 @@ public partial class MainWindow
                 executed,
                 animate: true);
 
-            string modelTag = !string.IsNullOrWhiteSpace(response.UsedModelId) ? $" ({response.UsedModelId})" : "";
+            string engineTag = response.HandledLocally
+                ? "⚡ Yerel Motor (0 token · 0 ms)"
+                : $"☁ {response.UsedModelId ?? "Bulut AI"}";
             AiStatusHintText.Text = executed.Count > 0
-                ? $"✓ {executed.Count} işlem uygulandı{modelTag} · Takvim, iPhone PWA ve ESP-32S senkronlandı"
-                : $"Hazır{modelTag} · Yalnızca RotaElo komutları (Ücretsiz Gemini API)";
+                ? $"✓ {executed.Count} işlem uygulandı · {engineTag} · Takvim, iPhone PWA ve ESP-32S senkronlandı"
+                : $"Hazır · {engineTag}";
         }
         catch (Exception ex)
         {
-            AiMessagesPanel.Children.Remove(thinkingBubble);
+            if (thinkingBubble != null)
+                AiMessagesPanel.Children.Remove(thinkingBubble);
             AppendAssistantMessage($"⚠ {ex.Message}", executedActions: null, animate: true, isError: true);
             AiStatusHintText.Text = "İstek tamamlanamadı.";
         }
