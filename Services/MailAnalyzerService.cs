@@ -65,7 +65,10 @@ public class MailAnalyzerService
             },
             generationConfig = new
             {
-                temperature = 0.1,
+                thinkingConfig = new
+                {
+                    thinkingLevel = "minimal"
+                },
                 responseMimeType = "application/json",
                 responseSchema = new
                 {

@@ -146,7 +146,8 @@ public partial class MainWindow
                         _pomodoro.Start();
                         _pomodoroTimer?.Start();
                         openedPomodoro = true;
-                    });
+                    },
+                    userPromptFallback: prompt);
 
                 if (res != null)
                 {
@@ -176,9 +177,10 @@ public partial class MainWindow
                 executed,
                 animate: true);
 
+            string modelTag = !string.IsNullOrWhiteSpace(response.UsedModelId) ? $" ({response.UsedModelId})" : "";
             AiStatusHintText.Text = executed.Count > 0
-                ? $"✓ {executed.Count} işlem uygulandı · Takvim, iPhone PWA ve ESP-32S senkronlandı"
-                : "Hazır · Yalnızca RotaElo komutları (Ücretsiz Gemini API)";
+                ? $"✓ {executed.Count} işlem uygulandı{modelTag} · Takvim, iPhone PWA ve ESP-32S senkronlandı"
+                : $"Hazır{modelTag} · Yalnızca RotaElo komutları (Ücretsiz Gemini API)";
         }
         catch (Exception ex)
         {

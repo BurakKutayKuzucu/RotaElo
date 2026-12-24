@@ -69,6 +69,9 @@ public sealed class AiAssistantResponse
 
     [JsonPropertyName("actions")]
     public List<AiAssistantAction> Actions { get; set; } = [];
+
+    [JsonIgnore]
+    public string? UsedModelId { get; set; }
 }
 
 public sealed record ExecutedAiAction(
@@ -118,9 +121,7 @@ public class AiAssistantService
             throw new InvalidOperationException("Gemini API anahtarı bulunamadı. Ayarlar → Mail & AI Otomasyon bölümünden ücretsiz API anahtarını ekleyebilirsin.");
 
         DateOnly today = todayOverride ?? DateOnly.FromDateTime(DateTime.Today);
-        string modelId = MailAnalyzerService.ResolveModelId(data.MailSettings?.GeminiModel);
-        string endpoint = $"https://generativelanguage.googleapis.com/v1beta/models/{modelId}:generateContent";
-
+        string primaryModel = MailAnalyzerService.ResolveModelId(data.MailSettings?.GeminiModel);
         string systemPrompt = BuildScopedSystemInstruction(today, data, pomodoro);
 
         // Keep only the last 4 turns to stay super light on Free-Tier token quota
@@ -143,6 +144,8 @@ public class AiAssistantService
             parts = new[] { new { text = userMessage.Trim() } }
         });
 
+        // NOTE: Do NOT set low temperature (e.g. 0.1) on Gemini 3.5+ / Helium models — it causes
+        // string repetition/self-talk loops in structured JSON. Keep default temperature + minimal thinking.
         var payload = new
         {
             systemInstruction = new
@@ -152,15 +155,22 @@ public class AiAssistantService
             contents,
             generationConfig = new
             {
-                temperature = 0.1,
-                maxOutputTokens = 700,
+                maxOutputTokens = 2048,
+                thinkingConfig = new
+                {
+                    thinkingLevel = "low"
+                },
                 responseMimeType = "application/json",
                 responseSchema = new
                 {
                     type = "OBJECT",
                     properties = new
                     {
-                        reply = new { type = "STRING" },
+                        reply = new
+                        {
+                            type = "STRING",
+                            description = "Kullanıcıya 1-2 cümlelik kısa, net Türkçe yanıt."
+                        },
                         actions = new
                         {
                             type = "ARRAY",
@@ -183,13 +193,33 @@ public class AiAssistantService
                                             "none"
                                         }
                                     },
-                                    title = new { type = "STRING", nullable = true },
-                                    date = new { type = "STRING", nullable = true },
-                                    startTime = new { type = "STRING", nullable = true },
-                                    endTime = new { type = "STRING", nullable = true },
-                                    location = new { type = "STRING", nullable = true },
-                                    category = new { type = "STRING", nullable = true },
-                                    kind = new { type = "STRING", nullable = true },
+                                    title = new
+                                    {
+                                        type = "STRING",
+                                        nullable = true,
+                                        description = "Sadece kısa ve temiz başlık (maks 50 karakter, sohbet/emoji/açıklama yazma, örn: 'HIST 101 Finali')."
+                                    },
+                                    date = new
+                                    {
+                                        type = "STRING",
+                                        nullable = true,
+                                        description = "YYYY-MM-DD formatında hedef tarih (örn: '2027-01-09'). Kullanıcı gün/ay verdiyse mutlaka doldur."
+                                    },
+                                    startTime = new { type = "STRING", nullable = true, description = "HH:mm başlangıç saati" },
+                                    endTime = new { type = "STRING", nullable = true, description = "HH:mm bitiş saati" },
+                                    location = new { type = "STRING", nullable = true, description = "Kısa yer/salon bilgisi" },
+                                    category = new
+                                    {
+                                        type = "STRING",
+                                        nullable = true,
+                                        @enum = new[] { "Sınav", "Ödev", "Lab", "Proje", "Event", "Genel" }
+                                    },
+                                    kind = new
+                                    {
+                                        type = "STRING",
+                                        nullable = true,
+                                        @enum = new[] { "task", "reminder", "bonus" }
+                                    },
                                     points = new { type = "INTEGER", nullable = true },
                                     targetCount = new { type = "INTEGER", nullable = true },
                                     pomodoroMinutes = new { type = "INTEGER", nullable = true },
@@ -207,23 +237,126 @@ public class AiAssistantService
             }
         };
 
-        using var req = new HttpRequestMessage(HttpMethod.Post, endpoint)
+        string serializedPayload = JsonSerializer.Serialize(payload);
+        var modelCandidates = BuildModelFallbackChain(primaryModel);
+        Exception? lastTransientError = null;
+        bool sawQuotaLimit = false;
+
+        for (int i = 0; i < modelCandidates.Count; i++)
         {
-            Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json")
-        };
-        req.Headers.Add("x-goog-api-key", geminiApiKey.Trim());
+            string candidateModel = modelCandidates[i];
+            string endpoint = $"https://generativelanguage.googleapis.com/v1beta/models/{candidateModel}:generateContent";
 
-        using var resp = await _http.SendAsync(req, ct).ConfigureAwait(false);
-        string body = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+            try
+            {
+                using var req = new HttpRequestMessage(HttpMethod.Post, endpoint)
+                {
+                    Content = new StringContent(serializedPayload, Encoding.UTF8, "application/json")
+                };
+                req.Headers.Add("x-goog-api-key", geminiApiKey.Trim());
 
-        if (resp.StatusCode == HttpStatusCode.TooManyRequests)
-            throw new InvalidOperationException("Ücretsiz Gemini API dakika/gün kotasına ulaşıldı (429). ~30 saniye sonra tekrar dene.");
-        if (resp.StatusCode == HttpStatusCode.Unauthorized || resp.StatusCode == HttpStatusCode.Forbidden)
-            throw new InvalidOperationException("Gemini API anahtarı geçersiz veya yetkisiz. Ayarlar'dan anahtarını kontrol et.");
-        if (!resp.IsSuccessStatusCode)
-            throw new InvalidOperationException($"Gemini API hatası ({(int)resp.StatusCode}): {ExtractErrorMessage(body)}");
+                using var resp = await _http.SendAsync(req, ct).ConfigureAwait(false);
+                string body = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
 
-        return ParseGeminiResponse(body);
+                if (resp.StatusCode == HttpStatusCode.Unauthorized || resp.StatusCode == HttpStatusCode.Forbidden)
+                    throw new InvalidOperationException("Gemini API anahtarı geçersiz veya yetkisiz. Ayarlar'dan anahtarını kontrol et.");
+
+                if (resp.StatusCode == HttpStatusCode.TooManyRequests)
+                {
+                    sawQuotaLimit = true;
+                    lastTransientError = new InvalidOperationException("Ücretsiz Gemini API dakika/gün kotasına ulaşıldı (429). ~30 saniye sonra tekrar dene.");
+                    if (i + 1 < modelCandidates.Count)
+                    {
+                        await Task.Delay(350, ct).ConfigureAwait(false);
+                        continue;
+                    }
+                    throw lastTransientError;
+                }
+
+                int code = (int)resp.StatusCode;
+                if (code == 503 || code == 500 || code == 502 || code == 504 || code == 404)
+                {
+                    lastTransientError = new InvalidOperationException($"Gemini sunucusu geçici olarak yoğun ({code}). Birkaç saniye sonra tekrar dene.");
+                    if (i + 1 < modelCandidates.Count)
+                    {
+                        await Task.Delay(450, ct).ConfigureAwait(false);
+                        continue;
+                    }
+                    throw lastTransientError;
+                }
+
+                if (!resp.IsSuccessStatusCode)
+                    throw new InvalidOperationException($"Gemini API hatası ({code}): {ExtractErrorMessage(body)}");
+
+                var parsed = ParseGeminiResponse(body);
+                if (IsGlitchedResponse(parsed) && i + 1 < modelCandidates.Count)
+                {
+                    lastTransientError = new InvalidOperationException("Model yanıtı tutarsız üretildi, yedek model deneniyor.");
+                    await Task.Delay(250, ct).ConfigureAwait(false);
+                    continue;
+                }
+
+                parsed.UsedModelId = candidateModel;
+                return parsed;
+            }
+            catch (JsonException jex)
+            {
+                // Truncated/malformed JSON from a lite model -> automatically retry on fallback model
+                lastTransientError = new InvalidOperationException("Model yanıtı yarım kaldı (JSON kesildi). Lütfen tekrar dene.", jex);
+                if (i + 1 < modelCandidates.Count)
+                {
+                    await Task.Delay(250, ct).ConfigureAwait(false);
+                    continue;
+                }
+            }
+            catch (TaskCanceledException) when (!ct.IsCancellationRequested)
+            {
+                lastTransientError = new InvalidOperationException("Gemini yanıtı zaman aşımına uğradı. Tekrar dene.");
+                if (i + 1 < modelCandidates.Count)
+                    continue;
+            }
+        }
+
+        if (sawQuotaLimit && lastTransientError != null)
+            throw lastTransientError;
+
+        throw lastTransientError ?? new InvalidOperationException("Gemini servisine şu an ulaşılamıyor. Birkaç saniye sonra tekrar dene.");
+    }
+
+    public static List<string> BuildModelFallbackChain(string primaryModel)
+    {
+        var list = new List<string>();
+        void AddUnique(string m)
+        {
+            if (!string.IsNullOrWhiteSpace(m) && !list.Contains(m, StringComparer.OrdinalIgnoreCase))
+                list.Add(m);
+        }
+
+        AddUnique(primaryModel);
+        AddUnique("gemini-helium");
+        AddUnique("gemini-3.1-flash-lite");
+        return list;
+    }
+
+    public static bool IsGlitchedResponse(AiAssistantResponse response)
+    {
+        if (response.Actions == null) return false;
+        foreach (var a in response.Actions)
+        {
+            if (!string.IsNullOrWhiteSpace(a.Title))
+            {
+                if (a.Title.Length > 95 ||
+                    a.Title.Contains("title='", StringComparison.OrdinalIgnoreCase) ||
+                    a.Title.Contains("category='", StringComparison.OrdinalIgnoreCase) ||
+                    a.Title.Contains("->", StringComparison.Ordinal) ||
+                    a.Title.Contains(":)", StringComparison.Ordinal) ||
+                    a.Title.Contains("?", StringComparison.Ordinal))
+                {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     public static string BuildScopedSystemInstruction(DateOnly today, AppData data, PomodoroService pomodoro)
@@ -232,7 +365,8 @@ public class AiAssistantService
         sb.AppendLine("Sen RotaElo masaüstü/mobil uygulamasının KISITLI yerleşik asistanısın. Daima kısa, net ve samimi Türkçe yanıt ver.");
         sb.AppendLine($"BUGÜN: {today:yyyy-MM-dd} ({today.ToString("dddd", TrCulture)}).");
         sb.AppendLine("KAPSAM KURALI (SERT): Yalnızca RotaElo görev/sınav/etkinlik/alışkanlık ekleme, tamamlama, Pomodoro başlatma, bağımlılık/limit kaydı ve kullanıcının takvim/ELO durumunu özetleme işlerini yap. Kod yazma, genel sohbet, ödev çözme gibi uygulama dışı isteklerde actions=[] döndür ve kısaca yalnızca RotaElo planlama komutlarına yardımcı olduğunu söyle.");
-        sb.AppendLine("TARİH KURALI: Kullanıcı yıl belirtmeden bir gün/ay söylerse (örn. '11 Ocak'ta CMPE finali var') ve o tarih BUGÜN'den önce kalıyorsa BİR SONRAKİ YILI seç (örn. bugün 2026-12-23 ise '11 Ocak' -> '2027-01-11'). 'yarın', 'pazartesi', 'bu cuma' gibi ifadeleri BUGÜN'e göre YYYY-MM-DD hesapla.");
+        sb.AppendLine("BAŞLIK KURALI: actions[].title alanına YALNIZCA 2-6 kelimelik temiz görev/sınav adı yaz (örn: 'HIST 101 Finali', 'LIBE 140 Finali'). Asla sohbet, tebrik, emoji veya açıklama yazma; sohbet sadece reply alanına yazılır.");
+        sb.AppendLine("TARİH KURALI: actions[].date alanını ZORUNLU YYYY-MM-DD yaz. Kullanıcı yıl belirtmeden gün/ay söylerse (örn. '9 ocak', '11 Ocak') ve o tarih BUGÜN'den önce kalıyorsa BİR SONRAKİ YILI seç (örn. bugün 2026-12-24 ise '9 ocak' -> '2027-01-09'). 'yarın', 'pazartesi', 'bu cuma' gibi ifadeleri BUGÜN'e göre YYYY-MM-DD hesapla.");
         sb.AppendLine("SINAV / QUIZ / FİNAL / VİZE / MİDTERM KURALI: category='Sınav', kind='reminder', points=60. Ödev/HW/Teslim: category='Ödev', kind='task', points=50. Lab/Prelab: category='Lab', kind='task', points=40. Proje: category='Proje', kind='task', points=50. Seminer/Kulüp/Sosyal: category='Event', kind='bonus', points=50.");
         sb.AppendLine("SİLME YASAK: Hiçbir zaman kayıt silme komutu üretme.");
 
@@ -277,11 +411,20 @@ public class AiAssistantService
         {
             var first = cands[0];
             if (first.TryGetProperty("content", out var content) &&
-                content.TryGetProperty("parts", out var parts) &&
-                parts.GetArrayLength() > 0 &&
-                parts[0].TryGetProperty("text", out var txt))
+                content.TryGetProperty("parts", out var parts))
             {
-                innerText = txt.GetString();
+                // Skip hidden reasoning/thought parts (thought: true) and pick the final non-thought text part
+                foreach (var part in parts.EnumerateArray())
+                {
+                    if (part.TryGetProperty("thought", out var th) && th.ValueKind == JsonValueKind.True)
+                        continue;
+                    if (part.TryGetProperty("text", out var txt))
+                    {
+                        string? s = txt.GetString();
+                        if (!string.IsNullOrWhiteSpace(s))
+                            innerText = s;
+                    }
+                }
             }
         }
 
@@ -307,14 +450,177 @@ public class AiAssistantService
     }
 
     /// <summary>
-    /// Resolves an AI-provided date safely; if month/day is given without future rollover, guarantees valid YYYY-MM-DD.
+    /// Resolves an AI-provided date safely; accepts ISO/Turkish formats and falls back to deterministic
+    /// Turkish date extraction from the user's message with cross-year future rollover.
     /// </summary>
-    public static DateOnly ResolveActionDate(string? rawDate, DateOnly today)
+    public static DateOnly ResolveActionDate(string? rawDate, DateOnly today, string? userPromptFallback = null)
     {
-        if (!string.IsNullOrWhiteSpace(rawDate) &&
-            DateOnly.TryParseExact(rawDate.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed))
+        bool promptHasExplicitDate = TryExtractTurkishDateFromText(userPromptFallback, today, out DateOnly promptDate, out bool promptHadYear);
+
+        if (TryParseFlexibleDate(rawDate, today, out DateOnly parsed, out bool rawHadYear))
+        {
+            // If user wrote e.g. "9 ocak hist 101 final" without a year, and the model either fell back to today
+            // or returned the past year (2026-01-09 instead of 2027-01-09), trust the deterministic Turkish date!
+            if (promptHasExplicitDate && !promptHadYear)
+            {
+                if (parsed == today && promptDate != today)
+                    return promptDate;
+                if (parsed < today && parsed.Month == promptDate.Month && parsed.Day == promptDate.Day)
+                    return promptDate;
+            }
+            if (!rawHadYear && parsed < today)
+                return parsed.AddYears(1);
             return parsed;
+        }
+
+        if (promptHasExplicitDate)
+            return promptDate;
+
         return today;
+    }
+
+    public static bool TryParseFlexibleDate(string? rawDate, DateOnly today, out DateOnly result, out bool hadExplicitYear)
+    {
+        result = today;
+        hadExplicitYear = false;
+        if (string.IsNullOrWhiteSpace(rawDate)) return false;
+
+        string s = rawDate.Trim();
+        if (s.Length >= 10 && s[4] == '-' && s[7] == '-' &&
+            DateOnly.TryParseExact(s[..10], "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out result))
+        {
+            hadExplicitYear = true;
+            return true;
+        }
+
+        string[] formats = ["yyyy-M-d", "dd.MM.yyyy", "d.M.yyyy", "dd/MM/yyyy", "d/M/yyyy", "yyyy/MM/dd"];
+        if (DateOnly.TryParseExact(s, formats, CultureInfo.InvariantCulture, DateTimeStyles.None, out result))
+        {
+            hadExplicitYear = true;
+            return true;
+        }
+
+        return TryExtractTurkishDateFromText(s, today, out result, out hadExplicitYear);
+    }
+
+    private static readonly (string Token, int Month)[] TurkishMonths =
+    [
+        ("ocak", 1),
+        ("şubat", 2), ("subat", 2),
+        ("mart", 3),
+        ("nisan", 4),
+        ("mayıs", 5), ("mayis", 5),
+        ("haziran", 6),
+        ("temmuz", 7),
+        ("ağustos", 8), ("agustos", 8),
+        ("eylül", 9), ("eylul", 9),
+        ("ekim", 10),
+        ("kasım", 11), ("kasim", 11),
+        ("aralık", 12), ("aralik", 12)
+    ];
+
+    public static bool TryExtractTurkishDateFromText(string? text, DateOnly today, out DateOnly result, out bool hadExplicitYear)
+    {
+        result = today;
+        hadExplicitYear = false;
+        if (string.IsNullOrWhiteSpace(text)) return false;
+
+        string lower = text.ToLower(TrCulture);
+
+        // 1. Explicit "9 ocak", "09 ocak 2027", "11 ocak'ta", "4 şubat"
+        foreach (var (token, month) in TurkishMonths)
+        {
+            var m = System.Text.RegularExpressions.Regex.Match(
+                lower,
+                $@"(?<!\d)(\d{{1,2}})\s+{System.Text.RegularExpressions.Regex.Escape(token)}(?:'?[a-zçğıöşü]*)?(?:\s+(20\d{{2}}))?(?![a-zçğıöşü])");
+            if (m.Success && int.TryParse(m.Groups[1].Value, out int day) && day >= 1 && day <= 31)
+            {
+                int year;
+                if (m.Groups[2].Success && int.TryParse(m.Groups[2].Value, out int explicitYear))
+                {
+                    year = explicitYear;
+                    hadExplicitYear = true;
+                }
+                else
+                {
+                    year = today.Year;
+                    int clampedDay = Math.Min(day, DateTime.DaysInMonth(year, month));
+                    var candidate = new DateOnly(year, month, clampedDay);
+                    if (candidate < today)
+                        year++;
+                }
+
+                int maxDay = DateTime.DaysInMonth(year, month);
+                if (day <= maxDay)
+                {
+                    result = new DateOnly(year, month, day);
+                    return true;
+                }
+            }
+        }
+
+        // 2. Numeric dd.MM(.yyyy) or dd/MM(/yyyy)
+        var numMatch = System.Text.RegularExpressions.Regex.Match(lower, @"(?<!\d)(\d{1,2})[./](\d{1,2})(?:[./](20\d{2}))?(?!\d)");
+        if (numMatch.Success &&
+            int.TryParse(numMatch.Groups[1].Value, out int nDay) &&
+            int.TryParse(numMatch.Groups[2].Value, out int nMonth) &&
+            nMonth >= 1 && nMonth <= 12 && nDay >= 1 && nDay <= 31)
+        {
+            int year;
+            if (numMatch.Groups[3].Success && int.TryParse(numMatch.Groups[3].Value, out int y))
+            {
+                year = y;
+                hadExplicitYear = true;
+            }
+            else
+            {
+                year = today.Year;
+                int clamped = Math.Min(nDay, DateTime.DaysInMonth(year, nMonth));
+                if (new DateOnly(year, nMonth, clamped) < today)
+                    year++;
+            }
+
+            if (nDay <= DateTime.DaysInMonth(year, nMonth))
+            {
+                result = new DateOnly(year, nMonth, nDay);
+                return true;
+            }
+        }
+
+        // 3. Relative Turkish keywords
+        if (System.Text.RegularExpressions.Regex.IsMatch(lower, @"\böbür\s+gün\b|\bobur\s+gun\b"))
+        {
+            result = today.AddDays(2);
+            return true;
+        }
+        if (System.Text.RegularExpressions.Regex.IsMatch(lower, @"\byarın\b|\byarin\b"))
+        {
+            result = today.AddDays(1);
+            return true;
+        }
+
+        return false;
+    }
+
+    public static string SanitizeActionTitle(string? rawTitle)
+    {
+        if (string.IsNullOrWhiteSpace(rawTitle)) return string.Empty;
+
+        string s = rawTitle.Replace('\r', ' ').Replace('\n', ' ').Trim();
+
+        // If a lite model accidentally leaked self-talk like "... title='HIST 101 Finali' oldu :)"
+        var quotedTitle = System.Text.RegularExpressions.Regex.Match(s, @"title\s*=\s*['""]([^'""]{2,70})['""]", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        if (quotedTitle.Success)
+            s = quotedTitle.Groups[1].Value.Trim();
+
+        int arrowIdx = s.IndexOf("->", StringComparison.Ordinal);
+        if (arrowIdx > 2)
+            s = s[..arrowIdx].Trim();
+
+        s = System.Text.RegularExpressions.Regex.Replace(s, @"\s{2,}", " ").Trim();
+        if (s.Length > 72)
+            s = s[..72].TrimEnd();
+        return s;
     }
 
     public static string CategoryToColorHex(string? category, EntryKind kind)
@@ -336,7 +642,8 @@ public class AiAssistantService
         AppData data,
         PomodoroService pomodoro,
         DateOnly today,
-        Action<int, string>? onStartPomodoro = null)
+        Action<int, string>? onStartPomodoro = null,
+        string? userPromptFallback = null)
     {
         string type = (action.Type ?? "none").Trim().ToLowerInvariant();
         if (type == "none") return null;
@@ -345,10 +652,10 @@ public class AiAssistantService
         {
             case "add_task":
             {
-                string title = (action.Title ?? string.Empty).Trim();
+                string title = SanitizeActionTitle(action.Title);
                 if (string.IsNullOrWhiteSpace(title)) return null;
 
-                DateOnly targetDate = ResolveActionDate(action.Date, today);
+                DateOnly targetDate = ResolveActionDate(action.Date, today, userPromptFallback);
                 string kindRaw = (action.Kind ?? "task").Trim().ToLowerInvariant();
                 EntryKind kind = kindRaw switch
                 {
@@ -452,7 +759,7 @@ public class AiAssistantService
 
             case "add_habit":
             {
-                string title = (action.Title ?? string.Empty).Trim();
+                string title = SanitizeActionTitle(action.Title);
                 if (string.IsNullOrWhiteSpace(title)) return null;
 
                 var habit = new DailyHabit
@@ -526,7 +833,7 @@ public class AiAssistantService
                     query.Contains(a.Name, StringComparison.OrdinalIgnoreCase));
                 if (item == null) return null;
 
-                DateOnly targetDate = ResolveActionDate(action.Date, today);
+                DateOnly targetDate = ResolveActionDate(action.Date, today, userPromptFallback);
                 if (action.AddictionClean == true)
                 {
                     var res = AddictionService.MarkClean(data, item, targetDate, resetValueToZero: item.TrackerType != AddictionTrackerType.Duration);

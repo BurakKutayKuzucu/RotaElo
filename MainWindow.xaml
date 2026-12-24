@@ -1755,7 +1755,7 @@
                         BorderBrush="{DynamicResource BorderBrushMain}"
                         BorderThickness="1"
                         CornerRadius="14"
-                        Padding="18,14"
+                        Padding="18,14,18,16"
                         Visibility="Collapsed">
                     <Grid>
                         <Grid.RowDefinitions>
@@ -1846,7 +1846,7 @@
                             </Grid>
                             <TextBlock x:Name="AiStatusHintText"
                                        Text="Enter ile gönder · Doğrudan ekler ve her işlemde Geri Al butonu sunar (Ücretsiz API uyumlu)"
-                                       FontSize="10.5" Foreground="{DynamicResource TextMutedBrush}" Margin="2,5,0,0" />
+                                       FontSize="10.5" Foreground="{DynamicResource TextMutedBrush}" Margin="2,6,0,2" />
                         </StackPanel>
                     </Grid>
                 </Border>
