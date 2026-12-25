@@ -1,4 +1,4 @@
-const CACHE_NAME = 'rotaelo-pwa-v5';
+const CACHE_NAME = 'rotaelo-pwa-v6';
 const SHELL_ASSETS = [
   './',
   './index.html',
@@ -27,20 +27,42 @@ self.addEventListener('fetch', event => {
   if (req.method !== 'GET') return;
 
   const url = new URL(req.url);
-  if (url.hostname.endsWith('supabase.co') || url.pathname.endsWith('/config.js')) {
+  // Never intercept live Supabase DB/Realtime API calls
+  if (url.hostname.endsWith('supabase.co')) {
     return;
   }
 
-  // Network-first for shell files so Vercel updates show up immediately on iPhone
-  event.respondWith(
-    fetch(req)
-      .then(resp => {
-        if (resp && resp.ok && url.origin === self.location.origin) {
-          const copy = resp.clone();
-          caches.open(CACHE_NAME).then(cache => cache.put(req, copy)).catch(() => {});
-        }
-        return resp;
+  // Cache-first with background refresh for external Supabase JS ESM module (prevents cellular CDN stalls)
+  if (url.hostname === 'esm.sh') {
+    event.respondWith(
+      caches.match(req).then(cached => {
+        const netFetch = fetch(req)
+          .then(resp => {
+            if (resp && resp.ok) {
+              const copy = resp.clone();
+              caches.open(CACHE_NAME).then(cache => cache.put(req, copy)).catch(() => {});
+            }
+            return resp;
+          })
+          .catch(() => cached);
+        return cached || netFetch;
       })
-      .catch(() => caches.match(req))
-  );
+    );
+    return;
+  }
+
+  // Network-first with cache fallback for same-origin shell files AND config.js
+  if (url.origin === self.location.origin) {
+    event.respondWith(
+      fetch(req)
+        .then(resp => {
+          if (resp && resp.ok) {
+            const copy = resp.clone();
+            caches.open(CACHE_NAME).then(cache => cache.put(req, copy)).catch(() => {});
+          }
+          return resp;
+        })
+        .catch(() => caches.match(req))
+    );
+  }
 });

@@ -25,6 +25,10 @@ const $ = id => document.getElementById(id);
 
 let supabase = null;
 let realtimeChannel = null;
+let realtimeSubscribed = false;
+let reconnectTimer = null;
+let connectInFlight = false;
+let lastKnownCfg = null;
 let activeTab = 'calendar';
 let defaultDurationSec = 45 * 60;
 let labelSaveTimer = null;
@@ -126,18 +130,24 @@ function newActionId() {
 // ==================== SUPABASE SYNC & ACTION QUEUE ====================
 
 function loadConfig() {
+  let saved = null;
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (parsed?.url && parsed?.anonKey) return parsed;
+      if (parsed?.url && parsed?.anonKey) saved = parsed;
     }
   } catch {}
+  if (saved) return saved;
+
   const env = window.ROTAELO_ENV;
   if (env?.SUPABASE_URL && env?.SUPABASE_ANON_KEY) {
-    return { url: env.SUPABASE_URL.trim(), anonKey: env.SUPABASE_ANON_KEY.trim() };
+    const cfg = { url: env.SUPABASE_URL.trim(), anonKey: env.SUPABASE_ANON_KEY.trim() };
+    // Cache build-injected Vercel config into localStorage so weak mobile networks never lose it
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(cfg)); } catch {}
+    return cfg;
   }
-  return null;
+  return lastKnownCfg;
 }
 
 async function pushAppStatePatch(patch) {
@@ -145,14 +155,19 @@ async function pushAppStatePatch(patch) {
   renderAll();
   if (!supabase) return;
 
-  const { error } = await supabase.from('app_state').upsert(appState, { onConflict: 'id' });
-  if (error) {
-    if ((error.message || '').includes('mobile_snapshot') || (error.message || '').includes('mobile_actions')) {
-      const { mobile_snapshot, mobile_actions, ...coreOnly } = appState;
-      await supabase.from('app_state').upsert(coreOnly, { onConflict: 'id' });
-      return;
+  try {
+    const { error } = await supabase.from('app_state').upsert(appState, { onConflict: 'id' });
+    if (error) {
+      if ((error.message || '').includes('mobile_snapshot') || (error.message || '').includes('mobile_actions')) {
+        const { mobile_snapshot, mobile_actions, ...coreOnly } = appState;
+        await supabase.from('app_state').upsert(coreOnly, { onConflict: 'id' });
+        return;
+      }
+      setSyncStatus('offline', `Yazma hatası: ${error.message}`);
     }
-    setSyncStatus('offline', `Yazma hatası: ${error.message}`);
+  } catch {
+    setSyncStatus('', 'Yeniden bağlanıyor...');
+    scheduleReconnect(2000);
   }
 }
 
@@ -1000,79 +1015,166 @@ function renderAll() {
 
 // ==================== SUPABASE CONNECTION ====================
 
-async function fetchInitialData() {
-  if (!supabase) return;
+function clearReconnectTimer() {
+  if (reconnectTimer) {
+    clearTimeout(reconnectTimer);
+    reconnectTimer = null;
+  }
+}
+
+function scheduleReconnect(delayMs = 3500) {
+  if (reconnectTimer || document.visibilityState !== 'visible') return;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+  reconnectTimer = setTimeout(() => {
+    reconnectTimer = null;
+    if (document.visibilityState === 'visible' && !realtimeSubscribed) {
+      const cfg = loadConfig();
+      if (cfg) connectSupabase(cfg);
+    }
+  }, delayMs);
+}
+
+async function fetchInitialData(attempt = 0) {
+  if (!supabase) {
+    const cfg = loadConfig();
+    if (cfg) await connectSupabase(cfg);
+    return false;
+  }
   const todayKey = toDateKey(new Date());
 
-  const [{ data: stateRow, error: stateErr }, { data: taskRows, error: tasksErr }] = await Promise.all([
-    supabase.from('app_state').select('*').eq('id', 1).maybeSingle(),
-    supabase.from('tasks').select('*').eq('task_date', todayKey).order('updated_at', { ascending: true })
-  ]);
+  try {
+    const [{ data: stateRow, error: stateErr }, { data: taskRows, error: tasksErr }] = await Promise.all([
+      supabase.from('app_state').select('*').eq('id', 1).maybeSingle(),
+      supabase.from('tasks').select('*').eq('task_date', todayKey).order('updated_at', { ascending: true })
+    ]);
 
-  if (stateErr || tasksErr) {
-    setSyncStatus('offline', (stateErr || tasksErr).message);
-    return;
+    if (stateErr || tasksErr) {
+      const msg = (stateErr || tasksErr).message || 'Bağlantı hatası';
+      if (attempt < 2) {
+        setSyncStatus('', 'Yeniden bağlanıyor...');
+        setTimeout(() => fetchInitialData(attempt + 1), 1500 * (attempt + 1));
+        return false;
+      }
+      setSyncStatus('offline', msg);
+      return false;
+    }
+
+    if (stateRow) appState = { ...appState, ...stateRow };
+    legacyTodayTasks = Array.isArray(taskRows) ? taskRows : [];
+    setSyncStatus('online', realtimeSubscribed ? 'Canlı' : 'Bağlı');
+    renderAll();
+    return true;
+  } catch (err) {
+    // iOS Safari throws TypeError: Load failed right as Wi-Fi <-> 5G+ radio wakes up
+    if (attempt < 3) {
+      setSyncStatus('', 'Yeniden bağlanıyor...');
+      setTimeout(() => fetchInitialData(attempt + 1), 1200 * (attempt + 1));
+      return false;
+    }
+    setSyncStatus('offline', navigator.onLine === false ? 'Çevrimdışı' : 'Ağ hatası (↻ dene)');
+    return false;
   }
-
-  if (stateRow) appState = { ...appState, ...stateRow };
-  legacyTodayTasks = Array.isArray(taskRows) ? taskRows : [];
-  if (!$('syncDot').classList.contains('online')) setSyncStatus('online', 'Bağlı');
-  renderAll();
 }
 
 async function connectSupabase(cfg) {
-  if (realtimeChannel && supabase) {
-    try { await supabase.removeChannel(realtimeChannel); } catch {}
-    realtimeChannel = null;
-  }
+  if (connectInFlight) return;
+  connectInFlight = true;
+  clearReconnectTimer();
+  realtimeSubscribed = false;
 
-  if (!cfg?.url || !cfg?.anonKey) {
-    supabase = null;
-    $('setupBanner').classList.remove('hidden');
+  try {
+    if (realtimeChannel && supabase) {
+      try { await supabase.removeChannel(realtimeChannel); } catch {}
+      realtimeChannel = null;
+    }
+
+    if (!cfg?.url || !cfg?.anonKey) {
+      supabase = null;
+      $('setupBanner').classList.remove('hidden');
+      setSyncStatus('offline', 'Ayar gerekli');
+      return;
+    }
+
+    lastKnownCfg = cfg;
+    $('setupBanner').classList.add('hidden');
+    setSyncStatus('', 'Bağlanıyor...');
+
+    supabase = createClient(cfg.url, cfg.anonKey, {
+      auth: { persistSession: true, autoRefreshToken: true },
+      realtime: { params: { eventsPerSecond: 10 } }
+    });
+
+    await fetchInitialData();
+
+    const channelName = `rotaelo-pwa-realtime-${Date.now()}`;
+    const myChannel = supabase
+      .channel(channelName)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'app_state', filter: 'id=eq.1' },
+        payload => {
+          if (realtimeChannel !== myChannel) return;
+          if (payload.new) {
+            appState = { ...appState, ...payload.new };
+            renderAll();
+          }
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'tasks' },
+        payload => {
+          if (realtimeChannel !== myChannel) return;
+          const todayKey = toDateKey(new Date());
+          if (payload.eventType === 'DELETE' && payload.old?.id) {
+            legacyTodayTasks = legacyTodayTasks.filter(t => t.id !== payload.old.id);
+          } else if (payload.new?.id && payload.new.task_date === todayKey) {
+            const idx = legacyTodayTasks.findIndex(t => t.id === payload.new.id);
+            if (idx >= 0) legacyTodayTasks[idx] = payload.new;
+            else legacyTodayTasks.push(payload.new);
+          }
+          renderAll();
+        }
+      );
+
+    realtimeChannel = myChannel;
+    myChannel.subscribe(status => {
+      if (realtimeChannel !== myChannel) return;
+      if (status === 'SUBSCRIBED') {
+        realtimeSubscribed = true;
+        clearReconnectTimer();
+        setSyncStatus('online', 'Canlı');
+      } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+        realtimeSubscribed = false;
+        if (navigator.onLine === false) {
+          setSyncStatus('offline', 'Çevrimdışı');
+        } else {
+          // Keep REST working while scheduling a clean WebSocket reconnect
+          setSyncStatus('', 'Yeniden bağlanıyor...');
+          scheduleReconnect(3500);
+        }
+      }
+    });
+  } finally {
+    connectInFlight = false;
+  }
+}
+
+async function ensureConnectedAndRefresh(forceReconnect = false) {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    setSyncStatus('offline', 'Çevrimdışı');
+    return;
+  }
+  const cfg = loadConfig();
+  if (!cfg) {
     setSyncStatus('offline', 'Ayar gerekli');
     return;
   }
-
-  $('setupBanner').classList.add('hidden');
-  setSyncStatus('', 'Bağlanıyor...');
-
-  supabase = createClient(cfg.url, cfg.anonKey, {
-    auth: { persistSession: true, autoRefreshToken: true }
-  });
-
-  await fetchInitialData();
-
-  realtimeChannel = supabase
-    .channel('rotaelo-pwa-realtime')
-    .on(
-      'postgres_changes',
-      { event: '*', schema: 'public', table: 'app_state', filter: 'id=eq.1' },
-      payload => {
-        if (payload.new) {
-          appState = { ...appState, ...payload.new };
-          renderAll();
-        }
-      }
-    )
-    .on(
-      'postgres_changes',
-      { event: '*', schema: 'public', table: 'tasks' },
-      payload => {
-        const todayKey = toDateKey(new Date());
-        if (payload.eventType === 'DELETE' && payload.old?.id) {
-          legacyTodayTasks = legacyTodayTasks.filter(t => t.id !== payload.old.id);
-        } else if (payload.new?.id && payload.new.task_date === todayKey) {
-          const idx = legacyTodayTasks.findIndex(t => t.id === payload.new.id);
-          if (idx >= 0) legacyTodayTasks[idx] = payload.new;
-          else legacyTodayTasks.push(payload.new);
-        }
-        renderAll();
-      }
-    )
-    .subscribe(status => {
-      if (status === 'SUBSCRIBED') setSyncStatus('online', 'Canlı');
-      else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') setSyncStatus('offline', 'Bağlanıyor...');
-    });
+  if (!supabase || forceReconnect || !realtimeSubscribed) {
+    await connectSupabase(cfg);
+  } else {
+    await fetchInitialData();
+  }
 }
 
 // ==================== EVENT WIRING ====================
@@ -1083,7 +1185,7 @@ document.querySelectorAll('.nav-tab').forEach(btn => {
 
 $('topEloJumpBtn').addEventListener('click', () => switchTab('profile'));
 $('topPomoPill').addEventListener('click', () => switchTab('pomodoro'));
-$('refreshBtn').addEventListener('click', () => fetchInitialData());
+$('refreshBtn').addEventListener('click', () => ensureConnectedAndRefresh(!realtimeSubscribed));
 
 // Calendar nav
 $('calPrevBtn').addEventListener('click', () => {
@@ -1240,8 +1342,33 @@ setInterval(() => {
 }, 1000);
 
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && supabase) fetchInitialData();
+  if (document.visibilityState === 'visible') {
+    // Give iOS cellular/Wi-Fi radio 250ms to resume before refreshing & healing dead WebSockets
+    setTimeout(() => ensureConnectedAndRefresh(!realtimeSubscribed), 250);
+  }
 });
+
+window.addEventListener('pageshow', e => {
+  if (e.persisted) ensureConnectedAndRefresh(true);
+});
+
+window.addEventListener('online', () => {
+  setSyncStatus('', 'Yeniden bağlanıyor...');
+  setTimeout(() => ensureConnectedAndRefresh(true), 400);
+});
+
+window.addEventListener('offline', () => {
+  realtimeSubscribed = false;
+  clearReconnectTimer();
+  setSyncStatus('offline', 'Çevrimdışı');
+});
+
+// Lightweight REST fallback & self-heal every 20s only if Realtime is down while foregrounded
+setInterval(() => {
+  if (document.visibilityState === 'visible' && navigator.onLine !== false && !realtimeSubscribed && loadConfig()) {
+    ensureConnectedAndRefresh(true);
+  }
+}, 20000);
 
 if ('serviceWorker' in navigator) {
   let reloading = false;
